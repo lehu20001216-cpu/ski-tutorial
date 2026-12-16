@@ -47,12 +47,19 @@ input[type="range"].alpine-slider {
   height: 6px;
   border-radius: 9999px;
   background: linear-gradient(90deg, rgba(30, 41, 59, 0.9), rgba(71, 85, 105, 0.85));
-  outline: none;
   cursor: pointer;
 }
 
 input[type="range"].alpine-slider:focus-visible {
-  box-shadow: 0 0 0 2px #020617, 0 0 0 4px #38bdf8;
+  outline: 2px solid #7dd3fc;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 2px #020617;
+}
+
+@media (forced-colors: active) {
+  input[type="range"].alpine-slider:focus-visible {
+    outline-color: Highlight;
+  }
 }
 
 input[type="range"].alpine-slider::-webkit-slider-thumb {
