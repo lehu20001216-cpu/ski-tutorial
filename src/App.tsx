@@ -14,11 +14,7 @@ import { diagnoseFaults } from '@/domain/faultCatalog';
 import { evaluateSkillTransfer } from '@/domain/transferEvaluation';
 import type { AppModuleId, BiomechControlParams } from '@/domain/types';
 import { SnowboardStage } from '@/scene/SnowboardStage';
-import {
-  type CameraPreset,
-  selectActiveSimulation,
-  useAppStore,
-} from '@/state/useAppStore';
+import { type CameraPreset, selectActiveSimulation, useAppStore } from '@/state/useAppStore';
 
 const NAV_MODULES: { id: AppModuleId; label: string; icon: typeof BookOpen }[] = [
   { id: 'curriculum', label: '1. CASI 技能树', icon: BookOpen },
@@ -45,19 +41,16 @@ export function App() {
   );
   const todayIso = new Date().toISOString().slice(0, 10);
   const transferSummaries = useMemo(
-    () =>
-      evaluateSkillTransfer(
-        store.logs,
-        store.cognitiveCompletedIds,
-        todayIso,
-      ),
+    () => evaluateSkillTransfer(store.logs, store.cognitiveCompletedIds, todayIso),
     [store.logs, store.cognitiveCompletedIds, todayIso],
   );
 
   // Quick form state for Module 5 prototype
   const [logSuccess, setLogSuccess] = useState(75);
   const [logCatchCount, setLogCatchCount] = useState(0);
-  const [logSlope, setLogSlope] = useState<'flat' | 'green-gentle' | 'green-standard' | 'blue'>('green-gentle');
+  const [logSlope, setLogSlope] = useState<'flat' | 'green-gentle' | 'green-standard' | 'blue'>(
+    'green-gentle',
+  );
   const [logNotes, setLogNotes] = useState('');
 
   const sliderConfigs: {
@@ -69,13 +62,48 @@ export function App() {
     unit: string;
   }[] = [
     { key: 'slopeAngleDeg', label: '雪道坡度', min: 0, max: 30, step: 1, unit: '°' },
-    { key: 'comForeAft', label: '重心前后（右脚+ / 左脚-）', min: -1, max: 1, step: 0.05, unit: '' },
-    { key: 'comLateral', label: '重心侧倾（后刃+ / 前刃-）', min: -1, max: 1, step: 0.05, unit: '' },
-    { key: 'edgeAngleDeg', label: '板刃角度（后刃+ / 前刃-）', min: -55, max: 55, step: 1, unit: '°' },
+    {
+      key: 'comForeAft',
+      label: '重心前后（右脚+ / 左脚-）',
+      min: -1,
+      max: 1,
+      step: 0.05,
+      unit: '',
+    },
+    {
+      key: 'comLateral',
+      label: '重心侧倾（后刃+ / 前刃-）',
+      min: -1,
+      max: 1,
+      step: 0.05,
+      unit: '',
+    },
+    {
+      key: 'edgeAngleDeg',
+      label: '板刃角度（后刃+ / 前刃-）',
+      min: -55,
+      max: 55,
+      step: 1,
+      unit: '°',
+    },
     { key: 'kneeFlexion', label: '膝踝屈曲', min: 0, max: 1, step: 0.02, unit: '' },
     { key: 'hipHinge', label: '折髋程度（弯腰）', min: 0, max: 1, step: 0.02, unit: '' },
-    { key: 'torsionalTwistDeg', label: '拧板扭转（前脚相对后脚）', min: -15, max: 15, step: 1, unit: '°' },
-    { key: 'upperBodyCounterRotationDeg', label: '上半身反拧', min: -45, max: 45, step: 1, unit: '°' },
+    {
+      key: 'torsionalTwistDeg',
+      label: '拧板扭转（前脚相对后脚）',
+      min: -15,
+      max: 15,
+      step: 1,
+      unit: '°',
+    },
+    {
+      key: 'upperBodyCounterRotationDeg',
+      label: '上半身反拧',
+      min: -45,
+      max: 45,
+      step: 1,
+      unit: '°',
+    },
     { key: 'boardHeadingDeg', label: '板头与滚落线夹角', min: -90, max: 90, step: 2, unit: '°' },
   ];
 
@@ -229,13 +257,9 @@ export function App() {
                       </div>
                       <div className="mt-1 text-sm font-medium text-white">
                         {node.titleZh}{' '}
-                        <span className="text-xs font-normal text-slate-400">
-                          {node.titleEn}
-                        </span>
+                        <span className="text-xs font-normal text-slate-400">{node.titleEn}</span>
                       </div>
-                      <p className="mt-1 text-xs text-slate-400">
-                        雪场目标（KR）：{node.krGoal}
-                      </p>
+                      <p className="mt-1 text-xs text-slate-400">雪场目标（KR）：{node.krGoal}</p>
                     </button>
                   );
                 })}
@@ -294,9 +318,7 @@ export function App() {
           {store.activeModule === 'biomechLab' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-white">
-                  交互式生物力学实验室
-                </h2>
+                <h2 className="text-sm font-semibold text-white">交互式生物力学实验室</h2>
                 <button
                   onClick={store.resetParamsToSkill}
                   className="flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800"
@@ -477,8 +499,12 @@ export function App() {
                       className="rounded border border-slate-800 bg-slate-950/60 p-2 text-xs text-slate-300"
                     >
                       <div className="flex justify-between text-slate-400">
-                        <span>{l.dateIso} · {l.slopeType}</span>
-                        <span>成功率 {l.successRatePct}% · 卡刃 {l.caughtEdgeCount} 次</span>
+                        <span>
+                          {l.dateIso} · {l.slopeType}
+                        </span>
+                        <span>
+                          成功率 {l.successRatePct}% · 卡刃 {l.caughtEdgeCount} 次
+                        </span>
                       </div>
                       <div className="mt-1">{l.notes}</div>
                     </div>
@@ -504,16 +530,12 @@ function MetricCard({
   return (
     <div
       className={`rounded-lg border px-3 py-2 ${
-        danger
-          ? 'border-rose-600/80 bg-rose-950/40'
-          : 'border-slate-800 bg-slate-900/80'
+        danger ? 'border-rose-600/80 bg-rose-950/40' : 'border-slate-800 bg-slate-900/80'
       }`}
     >
       <div className="text-[11px] text-slate-400">{label}</div>
       <div
-        className={`mt-0.5 text-xs font-semibold ${
-          danger ? 'text-rose-300' : 'text-slate-100'
-        }`}
+        className={`mt-0.5 text-xs font-semibold ${danger ? 'text-rose-300' : 'text-slate-100'}`}
       >
         {value}
       </div>

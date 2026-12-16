@@ -1,14 +1,7 @@
 import { create } from 'zustand';
-import {
-  DEFAULT_GOOFY_NEUTRAL_PARAMS,
-  evaluateBiomechanics,
-} from '@/domain/biomechanicsEngine';
+import { DEFAULT_GOOFY_NEUTRAL_PARAMS, evaluateBiomechanics } from '@/domain/biomechanicsEngine';
 import { CASI_GOOFY_SKILL_TREE, getSkillById } from '@/domain/casiGoofyCurriculum';
-import type {
-  AppModuleId,
-  BiomechControlParams,
-  OnSnowSessionLog,
-} from '@/domain/types';
+import type { AppModuleId, BiomechControlParams, OnSnowSessionLog } from '@/domain/types';
 
 export type CameraPreset = 'threeQuarter' | 'frontNose' | 'rearTail' | 'topDown' | 'sideToe';
 
@@ -136,9 +129,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
 export function selectActiveSimulation(state: AppState) {
   const skill = getSkillById(state.selectedSkillId);
-  const activeParams = state.compareErrorMode
-    ? skill.commonErrorParams
-    : state.params;
+  const activeParams = state.compareErrorMode ? skill.commonErrorParams : state.params;
   return {
     skill,
     activeParams,

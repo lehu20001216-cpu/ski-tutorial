@@ -40,15 +40,7 @@ function LimbSegment({
   );
 }
 
-function JointSphere({
-  pos,
-  radius,
-  color,
-}: {
-  pos: Vec3;
-  radius: number;
-  color: string;
-}) {
+function JointSphere({ pos, radius, color }: { pos: Vec3; radius: number; color: string }) {
   return (
     <mesh position={[pos.x, pos.y, pos.z]} castShadow>
       <sphereGeometry args={[radius, 16, 16]} />
@@ -72,7 +64,12 @@ export function GoofyRiderRig({
   return (
     <group name="goofy-rider-rig">
       {/* Right leg (Goofy Front / Lead leg, +X) */}
-      <LimbSegment start={pose.rightAnkle} end={pose.rightKnee} radius={0.048} color={leadLegColor} />
+      <LimbSegment
+        start={pose.rightAnkle}
+        end={pose.rightKnee}
+        radius={0.048}
+        color={leadLegColor}
+      />
       <LimbSegment start={pose.rightKnee} end={pose.pelvis} radius={0.056} color={leadLegColor} />
 
       {/* Left leg (Goofy Rear leg, -X) */}
@@ -81,7 +78,12 @@ export function GoofyRiderRig({
 
       {/* Torso & Shoulder Bar */}
       <LimbSegment start={pose.pelvis} end={pose.chest} radius={0.085} color={bodyColor} />
-      <LimbSegment start={pose.leftShoulder} end={pose.rightShoulder} radius={0.042} color={bodyColor} />
+      <LimbSegment
+        start={pose.leftShoulder}
+        end={pose.rightShoulder}
+        radius={0.042}
+        color={bodyColor}
+      />
 
       {/* Head */}
       <JointSphere pos={pose.head} radius={0.11} color={isErrorDemo ? '#fecdd3' : '#f8fafc'} />

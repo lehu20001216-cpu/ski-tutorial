@@ -1,20 +1,10 @@
 export type Stance = 'goofy'; // Phase 1: Goofy (right foot forward)
 
-export type AppModuleId =
-  | 'curriculum'
-  | 'lesson3d'
-  | 'biomechLab'
-  | 'diagnostics'
-  | 'transfer';
+export type AppModuleId = 'curriculum' | 'lesson3d' | 'biomechLab' | 'diagnostics' | 'transfer';
 
 export type CasiStageId = 'basics' | 'sliding' | 'control' | 'turning' | 'flow';
 
-export type SkillMasteryLevel =
-  | 'locked'
-  | 'cognitive'
-  | 'practicing'
-  | 'proficient'
-  | 'mastered';
+export type SkillMasteryLevel = 'locked' | 'cognitive' | 'practicing' | 'proficient' | 'mastered';
 
 export type RetentionStatus = 'fresh' | 'fading' | 'needs-refresh' | 'untested';
 

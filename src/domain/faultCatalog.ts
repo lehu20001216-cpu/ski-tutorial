@@ -1,8 +1,4 @@
-import type {
-  BiomechControlParams,
-  BiomechSimulationResult,
-  FaultDefinition,
-} from './types';
+import type { BiomechControlParams, BiomechSimulationResult, FaultDefinition } from './types';
 
 export const FAULT_CATALOG: FaultDefinition[] = [
   {
@@ -13,7 +9,8 @@ export const FAULT_CATALOG: FaultDefinition[] = [
     kpFeedback: '你的重心偏离中心向后脚（左脚）移动，前脚（右脚）承重低于 40%。',
     krFeedback: '板头失去抓地与导向能力，入弯迟缓且雪板容易突然加速失控。',
     rootCause: '面对下坡速度产生本能防御性后仰，试图远离山下方向。',
-    correctiveDrill: '缓坡单脚直滑与花环练习：入弯前刻意想象右膝轻触前脚雪鞋鞋舌上方，保持前脚 55%–60% 压力。',
+    correctiveDrill:
+      '缓坡单脚直滑与花环练习：入弯前刻意想象右膝轻触前脚雪鞋鞋舌上方，保持前脚 55%–60% 压力。',
     detect: (_params, sim) => sim.frontFootPressurePct < 40,
   },
   {
@@ -24,7 +21,8 @@ export const FAULT_CATALOG: FaultDefinition[] = [
     kpFeedback: '在横向滑行状态下，靠近山下的一侧板刃切入雪面，重心与立刃方向冲突。',
     krFeedback: '雪板瞬间急停并把身体猛烈甩向下坡方向，是初学者最主要的摔倒原因。',
     rootCause: '斜滑控速时过度放平或未过滚落线就提前切入新刃。',
-    correctiveDrill: '后刃/前刃推坡“油门刹车”练习 + 花环练习：确认板头已指向滚落线后再切换另一侧刃。',
+    correctiveDrill:
+      '后刃/前刃推坡“油门刹车”练习 + 花环练习：确认板头已指向滚落线后再切换另一侧刃。',
     detect: (_params, sim) => sim.catchEdgeRisk >= 60,
   },
   {
@@ -35,7 +33,8 @@ export const FAULT_CATALOG: FaultDefinition[] = [
     kpFeedback: '上半身过度前倾弯腰，髋部向后刃侧撅出，而非通过膝踝弯曲降低重心。',
     krFeedback: '重心投影偏离有效支撑刃，前刃推坡易滑倒、后刃易坐屁股。',
     rootCause: '低头看雪板或把“降低重心”误解为“弯腰”。',
-    correctiveDrill: '原地穿板做“电梯垂直上下”练习：背部贴想象墙面，仅靠屈膝屈踝上下移动，视线平视前方。',
+    correctiveDrill:
+      '原地穿板做“电梯垂直上下”练习：背部贴想象墙面，仅靠屈膝屈踝上下移动，视线平视前方。',
     detect: (params) => params.hipHinge > 0.48,
   },
   {
@@ -57,7 +56,8 @@ export const FAULT_CATALOG: FaultDefinition[] = [
     kpFeedback: '膝关节与踝关节屈曲不足，身体呈僵硬直立状态。',
     krFeedback: '雪面微小颠簸直接传导到躯干导致失衡，立刃角度无法细腻调节。',
     rootCause: '肌肉过度紧张，忘记把下肢当成减震弹簧。',
-    correctiveDrill: '缓坡直线滑行时有节奏地做 3 次小幅屈伸弹跳感练习，感受脚踝在雪鞋内的前后活动空间。',
+    correctiveDrill:
+      '缓坡直线滑行时有节奏地做 3 次小幅屈伸弹跳感练习，感受脚踝在雪鞋内的前后活动空间。',
     detect: (params) => params.kneeFlexion < 0.22,
   },
 ];

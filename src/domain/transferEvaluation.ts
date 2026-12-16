@@ -13,9 +13,7 @@ function daysBetween(olderIso: string, newerIso: string): number {
   return Math.max(0, Math.floor((b - a) / (1000 * 60 * 60 * 24)));
 }
 
-export function computeRetentionStatus(
-  daysSinceLastPractice: number | null,
-): RetentionStatus {
+export function computeRetentionStatus(daysSinceLastPractice: number | null): RetentionStatus {
   if (daysSinceLastPractice === null) return 'untested';
   if (daysSinceLastPractice <= 7) return 'fresh';
   if (daysSinceLastPractice <= 21) return 'fading';
@@ -86,8 +84,7 @@ export function evaluateSkillTransfer(
     } else if (mastery === 'practicing') {
       nextActionZh = '继续在缓坡练习，目标是连续 2 次训练成功率 ≥ 70% 且零卡刃。';
     } else if (mastery === 'proficient') {
-      nextActionZh =
-        '间隔至少 24 小时后在不同坡度/雪质下复测成功率 ≥ 80%，完成保持与迁移认证。';
+      nextActionZh = '间隔至少 24 小时后在不同坡度/雪质下复测成功率 ≥ 80%，完成保持与迁移认证。';
     } else if (mastery === 'mastered') {
       nextActionZh =
         retention === 'needs-refresh'

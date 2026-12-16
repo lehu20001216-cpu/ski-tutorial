@@ -1,10 +1,7 @@
 import { useEffect } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Grid, OrbitControls } from '@react-three/drei';
-import type {
-  BiomechControlParams,
-  BiomechSimulationResult,
-} from '@/domain/types';
+import type { BiomechControlParams, BiomechSimulationResult } from '@/domain/types';
 import type { CameraPreset } from '@/state/useAppStore';
 import { GoofyRiderRig } from './GoofyRiderRig';
 import { SnowboardMesh } from './SnowboardMesh';
@@ -47,10 +44,7 @@ export function SnowboardStage({
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
-      <Canvas
-        shadows
-        camera={{ position: CAMERA_PRESETS.threeQuarter, fov: 42 }}
-      >
+      <Canvas shadows camera={{ position: CAMERA_PRESETS.threeQuarter, fov: 42 }}>
         <color attach="background" args={['#090f1d']} />
         <ambientLight intensity={0.6} />
         <directionalLight

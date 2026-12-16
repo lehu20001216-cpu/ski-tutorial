@@ -34,9 +34,7 @@ function degToRad(deg: number): number {
  * Pure pedagogical biomechanical & kinematic proxy model for Phase 1 (Goofy stance).
  * Board-local frame: +X = Nose (right foot), +Y = Up, +Z = Heel edge, -Z = Toe edge.
  */
-export function evaluateBiomechanics(
-  params: BiomechControlParams,
-): BiomechSimulationResult {
+export function evaluateBiomechanics(params: BiomechControlParams): BiomechSimulationResult {
   const slope = clamp(params.slopeAngleDeg, 0, 30);
   const foreAft = clamp(params.comForeAft, -1, 1);
   const lateral = clamp(params.comLateral, -1, 1);
@@ -49,15 +47,12 @@ export function evaluateBiomechanics(
   const speed = clamp(params.speedMps, 0, 12);
 
   // 1. Active edge classification
-  const activeEdge: ActiveEdge =
-    edgeDeg > 3 ? 'heel' : edgeDeg < -3 ? 'toe' : 'flat';
+  const activeEdge: ActiveEdge = edgeDeg > 3 ? 'heel' : edgeDeg < -3 ? 'toe' : 'flat';
 
   // 2. Fore/Aft pressure distribution (Goofy front = right foot)
   const downhillCos = Math.cos(degToRad(headingDeg));
   const slopeGravityBias = Math.sin(degToRad(slope)) * downhillCos * 12;
-  const frontFootPressurePct = Math.round(
-    clamp(50 + foreAft * 40 + slopeGravityBias, 5, 95),
-  );
+  const frontFootPressurePct = Math.round(clamp(50 + foreAft * 40 + slopeGravityBias, 5, 95));
   const rearFootPressurePct = 100 - frontFootPressurePct;
 
   // 3. Turn direction & estimated effective turn radius
@@ -74,9 +69,7 @@ export function evaluateBiomechanics(
   // 4. Edge grip score (higher with matched edge angle, flexed knees, centered-forward pressure)
   const idealEdgeForSlope = clamp(12 + slope * 1.15, 10, 48);
   const edgeAdequacy =
-    activeEdge === 'flat'
-      ? 25
-      : clamp(100 - Math.abs(absEdge - idealEdgeForSlope) * 1.8, 25, 100);
+    activeEdge === 'flat' ? 25 : clamp(100 - Math.abs(absEdge - idealEdgeForSlope) * 1.8, 25, 100);
   const flexionBonus = 100 - Math.abs(knee - 0.48) * 90;
   const backseatPenalty = frontFootPressurePct < 42 ? (42 - frontFootPressurePct) * 1.6 : 0;
   const edgeGripScore = Math.round(
@@ -109,8 +102,7 @@ export function evaluateBiomechanics(
   const absHeading = Math.abs(headingDeg);
   if (absHeading > 20 && speed > 0.8) {
     const downhillIsToe = headingDeg > 0;
-    const downhillEdgeEngaged =
-      (downhillIsToe && edgeDeg < -4) || (!downhillIsToe && edgeDeg > 4);
+    const downhillEdgeEngaged = (downhillIsToe && edgeDeg < -4) || (!downhillIsToe && edgeDeg > 4);
     if (downhillEdgeEngaged) {
       // High-risk downhill edge engagement during traverse
       catchEdgeRisk += clamp(45 + absEdge * 1.4 + speed * 3.5, 0, 88);
