@@ -1,5 +1,3 @@
-export type Stance = 'goofy'; // Phase 1: Goofy (right foot forward)
-
 export type AppModuleId =
   | 'curriculum'
   | 'lesson3d'
@@ -248,9 +246,44 @@ export interface OnSnowMission {
   items: [MissionItem, MissionItem, MissionItem];
 }
 
+export type SkillProgressSummary = SkillTransferSummary;
+
+export type OnboardingAbilityLevel =
+  | 'brand-new'
+  | 'one-foot-gliding'
+  | 'sideslipping'
+  | 'falling-leaf'
+  | 'linking-turns';
+
+export type OnboardingComfortSlope =
+  | 'flat-magic-carpet'
+  | 'green-gentle'
+  | 'blue-intermediate';
+
+export type OnboardingMainLeak =
+  | 'balance-and-stance'
+  | 'edge-control-catch'
+  | 'heel-to-toe-transition'
+  | 'speed-and-rhythm';
+
+export interface OnboardingTriageInput {
+  abilityLevel: OnboardingAbilityLevel;
+  comfortSlope: OnboardingComfortSlope;
+  mainLeak: OnboardingMainLeak;
+}
+
+export interface OnboardingTriageResult {
+  recommendedSkillId: string;
+  rationaleZh: string;
+  unmetPrerequisiteIds: string[];
+  firstMissionNoteZh: string;
+}
+
 export interface ArchivePayload {
   logs: OnSnowSessionLog[];
   cognitiveCompletedIds: string[];
+  onboardingCompleted?: boolean;
+  onboardingRecommendedSkillId?: string | null;
 }
 
 export type ArchiveValidationResult =

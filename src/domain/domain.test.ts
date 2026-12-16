@@ -23,6 +23,7 @@ import {
   generateOnSnowMission,
   validateArchivePayload,
 } from './transferEvaluation';
+import { evaluateOnboardingTriage } from './onboardingTriage';
 import type { OnSnowSessionLog } from './types';
 
 describe('CASI Goofy Curriculum DAG', () => {
@@ -540,5 +541,161 @@ describe('On-Snow Motor Skill Transfer Evaluation', () => {
         expect(highFaults).toHaveLength(0);
       }
     }
+  });
+});
+
+describe('Onboarding Skill Triage & Archive Onboarding Fields', () => {
+  it('maps all 5 ability tiers to valid CASI nodes, detects unmet prerequisites, and never grants mastery', () => {
+    const emptyProgress = evaluateSkillTransfer([], ['basics-stance'], '2026-12-16');
+
+    const brandNew = evaluateOnboardingTriage(
+      {
+        abilityLevel: 'brand-new',
+        comfortSlope: 'flat-magic-carpet',
+        mainLeak: 'balance-and-stance',
+      },
+      emptyProgress,
+    );
+    expect(brandNew.recommendedSkillId).toBe('basics-stance');
+    expect(brandNew.unmetPrerequisiteIds).toEqual([]);
+    expect(brandNew.rationaleZh.length).toBeGreaterThan(10);
+
+    const oneFoot = evaluateOnboardingTriage(
+      {
+        abilityLevel: 'one-foot-gliding',
+        comfortSlope: 'green-gentle',
+        mainLeak: 'edge-control-catch',
+      },
+      emptyProgress,
+    );
+    expect(oneFoot.recommendedSkillId).toBe('sliding-j-turn-heel');
+    expect(oneFoot.unmetPrerequisiteIds).toContain('basics-straight-glide');
+
+    const sideslip = evaluateOnboardingTriage(
+      {
+        abilityLevel: 'sideslipping',
+        comfortSlope: 'green-gentle',
+        mainLeak: 'edge-control-catch',
+      },
+      emptyProgress,
+    );
+    expect(sideslip.recommendedSkillId).toBe('control-sideslip-toe');
+    expect(sideslip.unmetPrerequisiteIds).toContain('sliding-j-turn-toe');
+
+    const fallingLeaf = evaluateOnboardingTriage(
+      {
+        abilityLevel: 'falling-leaf',
+        comfortSlope: 'green-gentle',
+        mainLeak: 'heel-to-toe-transition',
+      },
+      emptyProgress,
+    );
+    expect(fallingLeaf.recommendedSkillId).toBe('turning-garland');
+    expect(fallingLeaf.unmetPrerequisiteIds).toEqual([
+      'control-pendulum-heel',
+      'control-pendulum-toe',
+    ]);
+
+    const linking = evaluateOnboardingTriage(
+      {
+        abilityLevel: 'linking-turns',
+        comfortSlope: 'blue-intermediate',
+        mainLeak: 'speed-and-rhythm',
+      },
+      emptyProgress,
+    );
+    expect(linking.recommendedSkillId).toBe('flow-linked-s-turns');
+    expect(linking.unmetPrerequisiteIds).toContain('turning-novice-c-turn');
+
+    // Never mutates or grants mastery in progressBySkillId
+    expect(emptyProgress['flow-linked-s-turns'].mastery).toBe('locked');
+    expect(emptyProgress['turning-garland'].mastery).toBe('locked');
+  });
+
+  it('clears unmet prerequisites when prerequisites have real on-snow practice', () => {
+    const logs: OnSnowSessionLog[] = [
+      {
+        id: 'log-prereq-1',
+        skillId: 'basics-stance',
+        dateIso: '2026-12-12',
+        slopeType: 'flat',
+        snowCondition: 'groomed',
+        successRatePct: 85,
+        caughtEdgeCount: 0,
+        observedFaultIds: [],
+        notes: 'ok',
+      },
+      {
+        id: 'log-prereq-2',
+        skillId: 'basics-skating',
+        dateIso: '2026-12-13',
+        slopeType: 'flat',
+        snowCondition: 'groomed',
+        successRatePct: 80,
+        caughtEdgeCount: 0,
+        observedFaultIds: [],
+        notes: 'ok',
+      },
+      {
+        id: 'log-prereq-3',
+        skillId: 'basics-straight-glide',
+        dateIso: '2026-12-14',
+        slopeType: 'green-gentle',
+        snowCondition: 'groomed',
+        successRatePct: 80,
+        caughtEdgeCount: 0,
+        observedFaultIds: [],
+        notes: 'ok',
+      },
+    ];
+    const progress = evaluateSkillTransfer(logs, ['basics-stance'], '2026-12-16');
+    const result = evaluateOnboardingTriage(
+      {
+        abilityLevel: 'one-foot-gliding',
+        comfortSlope: 'green-gentle',
+        mainLeak: 'edge-control-catch',
+      },
+      progress,
+    );
+    expect(result.recommendedSkillId).toBe('sliding-j-turn-heel');
+    expect(result.unmetPrerequisiteIds).toEqual([]);
+  });
+
+  it('validates onboardingCompleted and onboardingRecommendedSkillId in JSON archives', () => {
+    const okWithOnboarding = validateArchivePayload({
+      logs: [],
+      cognitiveCompletedIds: ['basics-stance'],
+      onboardingCompleted: true,
+      onboardingRecommendedSkillId: 'turning-garland',
+    });
+    expect(okWithOnboarding.ok).toBe(true);
+    if (okWithOnboarding.ok) {
+      expect(okWithOnboarding.data.onboardingCompleted).toBe(true);
+      expect(okWithOnboarding.data.onboardingRecommendedSkillId).toBe('turning-garland');
+    }
+
+    const okNullSkill = validateArchivePayload({
+      logs: [],
+      cognitiveCompletedIds: [],
+      onboardingCompleted: false,
+      onboardingRecommendedSkillId: null,
+    });
+    expect(okNullSkill.ok).toBe(true);
+
+    expect(
+      validateArchivePayload({
+        logs: [],
+        cognitiveCompletedIds: [],
+        onboardingCompleted: 'yes',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateArchivePayload({
+        logs: [],
+        cognitiveCompletedIds: [],
+        onboardingRecommendedSkillId: 'invalid-node-id',
+      }).ok,
+    ).toBe(false);
   });
 });

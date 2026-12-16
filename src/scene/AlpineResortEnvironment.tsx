@@ -220,33 +220,33 @@ function createSnowTextures(): SnowTextures | null {
   rCtx.fillStyle = '#b4b4b4';
   rCtx.fillRect(0, 0, size, size);
 
-  // Subtle groomed corduroy ribs aligned along the fall line (+X)
+  // Crisp groomed corduroy ribs aligned along the fall line (+X)
   const ribCount = 32;
   const ribPitch = size / ribCount;
   for (let i = 0; i < ribCount; i++) {
     const y = i * ribPitch;
 
     const cGrad = cCtx.createLinearGradient(0, y, 0, y + ribPitch);
-    cGrad.addColorStop(0.0, '#dce8f5');
-    cGrad.addColorStop(0.4, '#eef5fd');
-    cGrad.addColorStop(0.55, '#f6faff');
-    cGrad.addColorStop(0.85, '#e6effa');
-    cGrad.addColorStop(1.0, '#dce8f5');
+    cGrad.addColorStop(0.0, '#c8dbee');
+    cGrad.addColorStop(0.32, '#e6f0fa');
+    cGrad.addColorStop(0.52, '#f8fbff');
+    cGrad.addColorStop(0.78, '#dfeaf6');
+    cGrad.addColorStop(1.0, '#c8dbee');
     cCtx.fillStyle = cGrad;
     cCtx.fillRect(0, y, size, ribPitch);
 
     const bGrad = bCtx.createLinearGradient(0, y, 0, y + ribPitch);
-    bGrad.addColorStop(0.0, '#545454');
-    bGrad.addColorStop(0.45, '#e2e2e2');
-    bGrad.addColorStop(0.55, '#ffffff');
-    bGrad.addColorStop(1.0, '#545454');
+    bGrad.addColorStop(0.0, '#2a2a2a');
+    bGrad.addColorStop(0.42, '#dedede');
+    bGrad.addColorStop(0.54, '#ffffff');
+    bGrad.addColorStop(1.0, '#2a2a2a');
     bCtx.fillStyle = bGrad;
     bCtx.fillRect(0, y, size, ribPitch);
 
     const rGrad = rCtx.createLinearGradient(0, y, 0, y + ribPitch);
-    rGrad.addColorStop(0.0, '#cccccc');
-    rGrad.addColorStop(0.5, '#989898');
-    rGrad.addColorStop(1.0, '#cccccc');
+    rGrad.addColorStop(0.0, '#dedede');
+    rGrad.addColorStop(0.5, '#7e7e7e');
+    rGrad.addColorStop(1.0, '#dedede');
     rCtx.fillStyle = rGrad;
     rCtx.fillRect(0, y, size, ribPitch);
   }
@@ -393,12 +393,12 @@ export const AlpineSkyAndMountains = memo(function AlpineSkyAndMountains() {
       </Environment>
 
       {/* Cool sky + glacial snow bounce hemisphere light */}
-      <hemisphereLight args={['#e0f2fe', '#94a3b8', 0.72]} />
+      <hemisphereLight args={['#dbeafe', '#7d97b5', 0.64]} />
 
-      {/* Crisp daytime alpine sun casting clean soft shadows */}
+      {/* Crisp daytime alpine sun at lower grazing angle to sculpt corduroy ribs & outerwear folds */}
       <directionalLight
-        position={[14, 20, -12]}
-        intensity={1.85}
+        position={[16, 15.5, -14]}
+        intensity={2.05}
         color="#fffbeb"
         castShadow
         shadow-bias={-0.0004}
@@ -412,8 +412,8 @@ export const AlpineSkyAndMountains = memo(function AlpineSkyAndMountains() {
         shadow-camera-far={50}
       />
 
-      {/* Subtle warm grazing bounce fill on shadow side */}
-      <directionalLight position={[-12, 7, 12]} intensity={0.38} color="#fef3c7" />
+      {/* Crisp warm grazing rim fill on shadow side for tactile snow & silhouette depth */}
+      <directionalLight position={[-14, 5.5, 11]} intensity={0.52} color="#fef3c7" />
     </>
   );
 });
@@ -455,11 +455,11 @@ export function AlpineSlopeTerrain() {
           vertexColors
           map={textures?.map ?? null}
           bumpMap={textures?.bumpMap ?? null}
-          bumpScale={0.022}
+          bumpScale={0.042}
           roughnessMap={textures?.roughnessMap ?? null}
-          roughness={0.76}
+          roughness={0.8}
           metalness={0.04}
-          envMapIntensity={0.45}
+          envMapIntensity={0.42}
         />
       </mesh>
 

@@ -135,7 +135,7 @@ export function Lesson3DPanel() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setCompareMode(opt.id)}
-                className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                   active
                     ? opt.id === 'standard'
                       ? 'border-sky-400 bg-sky-500/20 text-sky-200'
@@ -173,7 +173,7 @@ export function Lesson3DPanel() {
               type="button"
               onClick={handleTogglePlay}
               aria-pressed={isPlaying}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-400"
             >
               {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
               {isPlaying ? '暂停' : '播放'}
@@ -182,7 +182,7 @@ export function Lesson3DPanel() {
               type="button"
               onClick={() => stepFrame(-0.05)}
               aria-label="后退 5%"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1.5 text-xs text-slate-200 hover:border-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1.5 text-xs text-slate-200 hover:border-slate-500"
             >
               <SkipBack className="h-3.5 w-3.5" />
               -5%
@@ -191,7 +191,7 @@ export function Lesson3DPanel() {
               type="button"
               onClick={() => stepFrame(0.05)}
               aria-label="前进 5%"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1.5 text-xs text-slate-200 hover:border-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1.5 text-xs text-slate-200 hover:border-slate-500"
             >
               +5%
               <SkipForward className="h-3.5 w-3.5" />
@@ -206,7 +206,7 @@ export function Lesson3DPanel() {
                   type="button"
                   aria-pressed={playbackSpeed === sp}
                   onClick={() => setPlaybackSpeed(sp)}
-                  className={`rounded-md px-2 py-0.5 text-[11px] font-medium tabular-nums transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                  className={`rounded-md px-2 py-0.5 text-[11px] font-medium tabular-nums transition ${
                     playbackSpeed === sp
                       ? 'bg-sky-500/25 text-sky-200'
                       : 'text-slate-400 hover:text-slate-200'
@@ -221,7 +221,7 @@ export function Lesson3DPanel() {
               aria-pressed={loopPlayback}
               aria-label="循环播放"
               onClick={() => setLoopPlayback(!loopPlayback)}
-              className={`rounded-lg border p-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+              className={`rounded-lg border p-1.5 transition ${
                 loopPlayback
                   ? 'border-sky-400/60 bg-sky-500/20 text-sky-300'
                   : 'border-slate-700 bg-slate-950/60 text-slate-400 hover:text-slate-200'
@@ -288,7 +288,7 @@ export function Lesson3DPanel() {
                   setIsPlaying(false);
                   setTimelineT(kf.t);
                 }}
-                className={`w-full rounded-lg border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                className={`w-full rounded-lg border p-3 text-left transition ${
                   active
                     ? 'border-sky-400 bg-sky-500/15'
                     : 'border-white/10 bg-slate-950/60 hover:border-slate-500'
@@ -321,7 +321,7 @@ export function Lesson3DPanel() {
           type="button"
           onClick={() => markCognitiveCompleted(skill.id)}
           disabled={hasCognitive}
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
             hasCognitive
               ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
               : 'bg-slate-800 text-slate-100 hover:bg-slate-700'

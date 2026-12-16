@@ -1,8 +1,27 @@
-import { Component, type ErrorInfo, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Component,
+  type ErrorInfo,
+  type ReactNode,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { ContactShadows, Line, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  RotateCcw,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import type {
+  ActiveEdge,
   BiomechControlParams,
   BiomechSimulationResult,
   CompareMode,
@@ -20,6 +39,7 @@ export interface SnowboardStageProps {
   errorSimulation?: BiomechSimulationResult;
   showSkeletonOverlay: boolean;
   cameraPreset: CameraPreset;
+  cameraResetSeq?: number;
   compareMode: CompareMode;
   /** Horizontal pixel offset to center the rider in the open area when desktop right drawer is open */
   drawerOffsetPx?: number;
@@ -34,6 +54,14 @@ const CAMERA_PRESETS: Record<CameraPreset, [number, number, number]> = {
   sideToe: [0, 1.35, -3.45],
 };
 
+const PRESET_LABELS_ZH: Record<CameraPreset, string> = {
+  threeQuarter: '3/4 视角',
+  sideToe: '前刃正视',
+  frontNose: '板头视角',
+  rearTail: '板尾视角',
+  topDown: '俯视视角',
+};
+
 const PRESET_HOTKEYS: CameraPreset[] = [
   'threeQuarter',
   'sideToe',
@@ -41,6 +69,12 @@ const PRESET_HOTKEYS: CameraPreset[] = [
   'rearTail',
   'topDown',
 ];
+
+function localizeActiveEdge(edge: ActiveEdge): string {
+  if (edge === 'heel') return '后刃 · 右转';
+  if (edge === 'toe') return '前刃 · 左转';
+  return '平放雪板';
+}
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -60,6 +94,10 @@ class WebGLErrorBoundary extends Component<
     // Gracefully fallback to telemetry card when WebGL is unavailable
   }
 
+  handleRetry = () => {
+    this.setState({ hasError: false });
+  };
+
   render() {
     if (this.state.hasError) {
       const { simulation } = this.props;
@@ -73,20 +111,30 @@ class WebGLErrorBoundary extends Component<
           </p>
           <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
             <div className="rounded-lg border border-slate-300 bg-white/80 px-3 py-2">
-              <div className="text-slate-500">板刃</div>
-              <div className="font-semibold text-slate-900">{simulation.activeEdge}</div>
+              <div className="text-slate-600">当前板刃</div>
+              <div className="font-semibold text-slate-900">
+                {localizeActiveEdge(simulation.activeEdge)}
+              </div>
             </div>
             <div className="rounded-lg border border-slate-300 bg-white/80 px-3 py-2">
-              <div className="text-slate-500">前后脚</div>
+              <div className="text-slate-600">前后脚</div>
               <div className="font-semibold text-sky-700">
                 {simulation.frontFootPressurePct}/{simulation.rearFootPressurePct}%
               </div>
             </div>
             <div className="rounded-lg border border-slate-300 bg-white/80 px-3 py-2">
-              <div className="text-slate-500">卡刃风险</div>
+              <div className="text-slate-600">卡刃风险</div>
               <div className="font-semibold text-rose-600">{simulation.catchEdgeRisk}%</div>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={this.handleRetry}
+            className="mt-1 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-500"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            重试加载 3D 视口
+          </button>
         </div>
       );
     }
@@ -99,16 +147,26 @@ interface OrbitControlsLike {
   update: () => void;
 }
 
+interface CameraNudge {
+  yaw: number;
+  pitch: number;
+  zoom: number;
+  reset?: boolean;
+  seq: number;
+}
+
 function CameraRig({
   preset,
+  cameraResetSeq,
   isSideBySide,
   drawerOffsetPx,
   nudge,
 }: {
   preset: CameraPreset;
+  cameraResetSeq: number;
   isSideBySide: boolean;
   drawerOffsetPx: number;
-  nudge: { yaw: number; pitch: number; seq: number };
+  nudge: CameraNudge;
 }) {
   const { camera, size, invalidate } = useThree();
   const controls = useThree((s) => s.controls) as OrbitControlsLike | null;
@@ -136,7 +194,7 @@ function CameraRig({
 
   useEffect(() => {
     const [x, y, z] = CAMERA_PRESETS[preset];
-    const distScale = isSideBySide ? 1.24 : 1;
+    const distScale = isSideBySide ? 1.32 : 1;
     camera.position.set(x * distScale, y * distScale, z * distScale);
     if (controls?.target) {
       controls.target.set(0, 0.85, 0);
@@ -145,16 +203,25 @@ function CameraRig({
       camera.lookAt(0, 0.85, 0);
     }
     invalidate();
-  }, [camera, controls, preset, isSideBySide, invalidate]);
+  }, [camera, controls, preset, cameraResetSeq, isSideBySide, invalidate]);
 
   useEffect(() => {
     if (nudge.seq === 0) return;
-    const offset = camera.position.clone().sub(new THREE.Vector3(0, 0.85, 0));
-    const spherical = new THREE.Spherical().setFromVector3(offset);
-    spherical.theta += nudge.yaw;
-    spherical.phi = Math.max(0.2, Math.min(Math.PI * 0.48, spherical.phi + nudge.pitch));
-    offset.setFromSpherical(spherical);
-    camera.position.copy(offset.add(new THREE.Vector3(0, 0.85, 0)));
+    if (nudge.reset) {
+      const [x, y, z] = CAMERA_PRESETS[preset];
+      const distScale = isSideBySide ? 1.32 : 1;
+      camera.position.set(x * distScale, y * distScale, z * distScale);
+    } else {
+      const offset = camera.position.clone().sub(new THREE.Vector3(0, 0.85, 0));
+      const spherical = new THREE.Spherical().setFromVector3(offset);
+      spherical.theta += nudge.yaw;
+      spherical.phi = Math.max(0.2, Math.min(Math.PI * 0.48, spherical.phi + nudge.pitch));
+      if (nudge.zoom !== 0) {
+        spherical.radius = Math.max(1.8, Math.min(11.5, spherical.radius + nudge.zoom));
+      }
+      offset.setFromSpherical(spherical);
+      camera.position.copy(offset.add(new THREE.Vector3(0, 0.85, 0)));
+    }
     if (controls?.target) {
       controls.target.set(0, 0.85, 0);
       controls.update();
@@ -162,7 +229,7 @@ function CameraRig({
       camera.lookAt(0, 0.85, 0);
     }
     invalidate();
-  }, [camera, controls, nudge, invalidate]);
+  }, [camera, controls, nudge, preset, isSideBySide, invalidate]);
 
   return null;
 }
@@ -197,44 +264,6 @@ function SceneInvalidator({ deps }: { deps: unknown[] }) {
 }
 
 /**
- * Fall-line directional chevrons on the bright snow slope pointing straight downhill (+X).
- */
-function FallLineChevrons({ headingDeg }: { headingDeg: number }) {
-  const headingRad = degToRad(headingDeg);
-  const positions = [-2.4, 2.2, 3.8, 5.4];
-  const chevronPts: [number, number, number][] = [
-    [-0.2, 0, -0.32],
-    [0.2, 0, 0],
-    [-0.2, 0, 0.32],
-  ];
-  return (
-    <group rotation={[0, headingRad, 0]}>
-      {positions.map((x) => (
-        <group key={x} position={[x, 0.014, 0]}>
-          <Line
-            points={chevronPts}
-            position={[0, -0.002, 0]}
-            color="#0f172a"
-            lineWidth={5.2}
-            transparent
-            opacity={0.42}
-            toneMapped={false}
-          />
-          <Line
-            points={chevronPts}
-            color="#1d4ed8"
-            lineWidth={3.2}
-            transparent
-            opacity={0.88}
-            toneMapped={false}
-          />
-        </group>
-      ))}
-    </group>
-  );
-}
-
-/**
  * High-contrast COM Snow Projection Ring in slope-local coordinates so it never buries
  * underground during steep carving edge angles.
  */
@@ -266,6 +295,7 @@ function ComSnowProjectionRing({
 
 /**
  * High-contrast daytime predicted trajectory arc on bright white snow.
+ * Kept compact (2.4m) so the downhill travel guide stays cleanly clear of the bottom-left HUD dock.
  * Goofy: heelside-right turns toward +Z (#ea580c), toeside-left turns toward -Z (#059669).
  */
 function PredictedTrajectoryArc({
@@ -278,9 +308,9 @@ function PredictedTrajectoryArc({
   const { points, underPoints, color } = useMemo(() => {
     const pts: [number, number, number][] = [];
     const under: [number, number, number][] = [];
-    const startX = 1.34;
-    const arcLen = 3.6;
-    const steps = 32;
+    const startX = 1.28;
+    const arcLen = 2.4;
+    const steps = 28;
 
     if (!turnRadiusM || turnDirection === 'straight') {
       for (let i = 0; i <= steps; i++) {
@@ -310,21 +340,20 @@ function PredictedTrajectoryArc({
 
   return (
     <group>
-      {/* Subtle dark contrast bed so the vivid trajectory ribbon pops cleanly on bright snow */}
       <Line
         points={underPoints}
         color="#0f172a"
-        lineWidth={5.2}
+        lineWidth={5.0}
         transparent
-        opacity={0.38}
+        opacity={0.34}
         toneMapped={false}
       />
       <Line
         points={points}
         color={color}
-        lineWidth={3.4}
+        lineWidth={3.2}
         dashed
-        dashSize={0.22}
+        dashSize={0.2}
         gapSize={0.09}
         toneMapped={false}
       />
@@ -337,23 +366,23 @@ function PredictedTrajectoryArc({
  */
 function LeadFootArrow() {
   return (
-    <group position={[1.06, 0.022, 0]}>
+    <group position={[1.04, 0.022, 0]}>
       <mesh rotation={[0, 0, -Math.PI / 2]}>
-        <cylinderGeometry args={[0.013, 0.013, 0.26, 14]} />
+        <cylinderGeometry args={[0.012, 0.012, 0.22, 14]} />
         <meshPhysicalMaterial
           color="#0284c7"
           emissive="#0ea5e9"
-          emissiveIntensity={0.35}
+          emissiveIntensity={0.32}
           roughness={0.22}
           clearcoat={0.6}
         />
       </mesh>
-      <mesh position={[0.175, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
-        <coneGeometry args={[0.044, 0.115, 16]} />
+      <mesh position={[0.155, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
+        <coneGeometry args={[0.04, 0.1, 16]} />
         <meshPhysicalMaterial
           color="#0284c7"
           emissive="#38bdf8"
-          emissiveIntensity={0.45}
+          emissiveIntensity={0.42}
           roughness={0.2}
           clearcoat={0.6}
         />
@@ -362,13 +391,16 @@ function LeadFootArrow() {
   );
 }
 
-export function SnowboardStage({
+const SIDE_BY_SIDE_OFFSET_Z = 1.08;
+
+function SnowboardStageInner({
   params,
   simulation,
   errorParams,
   errorSimulation,
   showSkeletonOverlay,
   cameraPreset,
+  cameraResetSeq = 0,
   compareMode,
   drawerOffsetPx = 0,
   onCameraPresetChange,
@@ -376,10 +408,23 @@ export function SnowboardStage({
   const edgeRollRad = degToRad(params.edgeAngleDeg);
   const slopePitchRad = degToRad(params.slopeAngleDeg);
   const errorEdgeRollRad = degToRad((errorParams ?? params).edgeAngleDeg);
-  const [nudge, setNudge] = useState({ yaw: 0, pitch: 0, seq: 0 });
+  const [nudge, setNudge] = useState<CameraNudge>({ yaw: 0, pitch: 0, zoom: 0, seq: 0 });
 
   const isSideBySide = compareMode === 'sideBySide' && Boolean(errorSimulation);
   const isSingleError = compareMode === 'error';
+
+  const triggerNudge = useCallback(
+    (delta: { yaw?: number; pitch?: number; zoom?: number; reset?: boolean }) => {
+      setNudge((prev) => ({
+        yaw: delta.yaw ?? 0,
+        pitch: delta.pitch ?? 0,
+        zoom: delta.zoom ?? 0,
+        reset: delta.reset,
+        seq: prev.seq + 1,
+      }));
+    },
+    [],
+  );
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -390,21 +435,36 @@ export function SnowboardStage({
         return;
       }
       if (e.key === 'ArrowLeft') {
-        setNudge((prev) => ({ yaw: -0.18, pitch: 0, seq: prev.seq + 1 }));
+        triggerNudge({ yaw: -0.18 });
         e.preventDefault();
       } else if (e.key === 'ArrowRight') {
-        setNudge((prev) => ({ yaw: 0.18, pitch: 0, seq: prev.seq + 1 }));
+        triggerNudge({ yaw: 0.18 });
         e.preventDefault();
       } else if (e.key === 'ArrowUp') {
-        setNudge((prev) => ({ yaw: 0, pitch: -0.12, seq: prev.seq + 1 }));
+        triggerNudge({ pitch: -0.12 });
         e.preventDefault();
       } else if (e.key === 'ArrowDown') {
-        setNudge((prev) => ({ yaw: 0, pitch: 0.12, seq: prev.seq + 1 }));
+        triggerNudge({ pitch: 0.12 });
+        e.preventDefault();
+      } else if (e.key === '+' || e.key === '=') {
+        triggerNudge({ zoom: -0.45 });
+        e.preventDefault();
+      } else if (e.key === '-' || e.key === '_') {
+        triggerNudge({ zoom: 0.45 });
+        e.preventDefault();
+      } else if (e.key === 'r' || e.key === 'R') {
+        triggerNudge({ reset: true });
         e.preventDefault();
       }
     },
-    [onCameraPresetChange],
+    [onCameraPresetChange, triggerNudge],
   );
+
+  const stageSummaryText = `当前视角：${PRESET_LABELS_ZH[cameraPreset]}。板刃状态：${localizeActiveEdge(
+    simulation.activeEdge,
+  )}，前脚右脚承重 ${simulation.frontFootPressurePct}%、后脚左脚 ${
+    simulation.rearFootPressurePct
+  }%，卡刃风险 ${simulation.catchEdgeRisk}%。支持方向键旋转、加减号缩放、R 键复位，或数字键 1 至 5 切换预设视角。`;
 
   return (
     <WebGLErrorBoundary simulation={simulation}>
@@ -412,10 +472,16 @@ export function SnowboardStage({
         tabIndex={0}
         onKeyDown={handleKeyDown}
         role="region"
-        aria-label="3D 单板滑雪生物力学交互视口。支持鼠标拖拽旋转、滚轮缩放，以及数字键 1 至 5 切换相机视角。"
-        className="relative h-full w-full overflow-hidden bg-[#cfe8ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+        aria-label="3D 单板滑雪生物力学交互视口"
+        aria-describedby="stage-3d-live-summary"
+        className="relative h-full w-full overflow-hidden bg-[#cfe8ff]"
       >
+        <p id="stage-3d-live-summary" className="sr-only">
+          {stageSummaryText}
+        </p>
+
         <Canvas
+          aria-hidden="true"
           frameloop="demand"
           shadows
           dpr={[1, 2]}
@@ -432,6 +498,7 @@ export function SnowboardStage({
 
           <CameraRig
             preset={cameraPreset}
+            cameraResetSeq={cameraResetSeq}
             isSideBySide={isSideBySide}
             drawerOffsetPx={drawerOffsetPx}
             nudge={nudge}
@@ -444,6 +511,7 @@ export function SnowboardStage({
               errorSimulation,
               showSkeletonOverlay,
               cameraPreset,
+              cameraResetSeq,
               compareMode,
               drawerOffsetPx,
             ]}
@@ -466,8 +534,8 @@ export function SnowboardStage({
             {/* Soft grounded contact shadow beneath the snowboard & rider */}
             <ContactShadows
               position={[0, 0.002, 0]}
-              opacity={0.35}
-              scale={isSideBySide ? 5.2 : 3.4}
+              opacity={0.38}
+              scale={isSideBySide ? 6.4 : 3.4}
               blur={2.2}
               near={0.025}
               far={2.2}
@@ -476,11 +544,8 @@ export function SnowboardStage({
               color="#1e3a5f"
             />
 
-            {/* Fall-line chevrons */}
-            <FallLineChevrons headingDeg={params.boardHeadingDeg} />
-
             {/* Standard Reference Rider — kept stably mounted across sideBySide toggles */}
-            <group position={[0, 0, isSideBySide ? -0.68 : 0]}>
+            <group position={[0, 0, isSideBySide ? -SIDE_BY_SIDE_OFFSET_Z : 0]}>
               <PredictedTrajectoryArc
                 turnRadiusM={simulation.turnRadiusM}
                 turnDirection={simulation.turnDirection}
@@ -508,9 +573,9 @@ export function SnowboardStage({
               </group>
             </group>
 
-            {/* Crimson Ghost Error Rider (Right lane, z = +0.68) */}
+            {/* Crimson Ghost Error Rider (Right lane, z = +1.08m for zero arm/shoulder overlap) */}
             {isSideBySide && errorSimulation && (
-              <group position={[0, 0, 0.68]}>
+              <group position={[0, 0, SIDE_BY_SIDE_OFFSET_Z]}>
                 <group
                   position={[0, Math.abs(Math.sin(errorEdgeRollRad)) * 0.135, 0]}
                   rotation={[errorEdgeRollRad, 0, 0]}
@@ -537,7 +602,7 @@ export function SnowboardStage({
         {(compareMode !== 'standard' || showSkeletonOverlay) && (
           <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-1.5 text-[11px] lg:left-4 lg:top-[72px]">
             {showSkeletonOverlay && (
-              <span className="rounded-full border border-amber-400/50 bg-slate-950/80 px-2.5 py-1 font-medium text-amber-300 shadow-lg backdrop-blur-xl">
+              <span className="rounded-full border border-amber-400/50 bg-slate-950/85 px-2.5 py-1 font-medium text-amber-300 shadow-lg backdrop-blur-xl">
                 骨骼透视 X-Ray · COM 重心投影已开启
               </span>
             )}
@@ -553,9 +618,81 @@ export function SnowboardStage({
             )}
           </div>
         )}
+
+        {/* Compact Single-Pointer Camera Control Cluster (WCAG 2.2 SC 2.5.7 Dragging Movements) */}
+        <div
+          role="group"
+          aria-label="单指视角微调控制"
+          className="absolute bottom-2 right-2 z-10 flex items-center gap-1 rounded-xl border border-white/15 bg-slate-950/80 p-1 text-slate-200 shadow-lg backdrop-blur-xl lg:bottom-[110px] lg:left-4 lg:right-auto"
+        >
+          <button
+            type="button"
+            onClick={() => triggerNudge({ yaw: -0.22 })}
+            aria-label="向左旋转视角"
+            title="向左旋转 (←)"
+            className="flex h-7 w-7 min-h-[28px] min-w-[28px] items-center justify-center rounded-lg bg-slate-800/80 text-slate-200 transition hover:bg-slate-700 hover:text-white"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => triggerNudge({ yaw: 0.22 })}
+            aria-label="向右旋转视角"
+            title="向右旋转 (→)"
+            className="flex h-7 w-7 min-h-[28px] min-w-[28px] items-center justify-center rounded-lg bg-slate-800/80 text-slate-200 transition hover:bg-slate-700 hover:text-white"
+          >
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => triggerNudge({ pitch: -0.14 })}
+            aria-label="抬高俯仰视角"
+            title="抬高视角 (↑)"
+            className="flex h-7 w-7 min-h-[28px] min-w-[28px] items-center justify-center rounded-lg bg-slate-800/80 text-slate-200 transition hover:bg-slate-700 hover:text-white"
+          >
+            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => triggerNudge({ pitch: 0.14 })}
+            aria-label="降低俯仰视角"
+            title="降低视角 (↓)"
+            className="flex h-7 w-7 min-h-[28px] min-w-[28px] items-center justify-center rounded-lg bg-slate-800/80 text-slate-200 transition hover:bg-slate-700 hover:text-white"
+          >
+            <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => triggerNudge({ zoom: -0.45 })}
+            aria-label="放大视图"
+            title="放大 (+)"
+            className="flex h-7 w-7 min-h-[28px] min-w-[28px] items-center justify-center rounded-lg bg-slate-800/80 text-slate-200 transition hover:bg-slate-700 hover:text-white"
+          >
+            <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => triggerNudge({ zoom: 0.45 })}
+            aria-label="缩小视图"
+            title="缩小 (-)"
+            className="flex h-7 w-7 min-h-[28px] min-w-[28px] items-center justify-center rounded-lg bg-slate-800/80 text-slate-200 transition hover:bg-slate-700 hover:text-white"
+          >
+            <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => triggerNudge({ reset: true })}
+            aria-label="复位相机视角"
+            title="复位视角 (R)"
+            className="flex h-7 w-7 min-h-[28px] min-w-[28px] items-center justify-center rounded-lg bg-slate-800/80 text-slate-200 transition hover:bg-slate-700 hover:text-white"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </WebGLErrorBoundary>
   );
 }
 
+export const SnowboardStage = memo(SnowboardStageInner);
 export default SnowboardStage;

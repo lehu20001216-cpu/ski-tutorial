@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { FlaskConical, Gauge, RotateCcw, Sliders } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { AlertTriangle, FlaskConical, Gauge, RotateCcw, Sliders } from 'lucide-react';
 import { DEFAULT_GOOFY_NEUTRAL_PARAMS } from '@/domain/biomechanicsEngine';
+import { getSkillById } from '@/domain/casiGoofyCurriculum';
 import type {
   BiomechControlParams,
   BiomechSimulationResult,
@@ -244,6 +245,26 @@ const SLIDER_GROUPS: SliderGroup[] = [
   },
 ];
 
+function formatSliderValue(cfg: SliderConfig, val: number): string {
+  if (cfg.key === 'comForeAft') {
+    const pct = Math.round(val * 100);
+    if (pct === 0) return '居中 0%';
+    return pct > 0 ? `偏板头 +${pct}%` : `偏板尾 ${pct}%`;
+  }
+  if (cfg.key === 'comLateral') {
+    const pct = Math.round(val * 100);
+    if (pct === 0) return '居中 0%';
+    return pct > 0 ? `偏后刃 +${pct}%` : `偏前刃 ${pct}%`;
+  }
+  if (cfg.key === 'kneeFlexion') {
+    return `屈膝 ${Math.round(val * 100)}%`;
+  }
+  if (cfg.key === 'hipHinge') {
+    return `折髋 ${Math.round(val * 100)}%`;
+  }
+  return `${val > 0 && cfg.min < 0 ? `+${val}` : val}${cfg.unit}`;
+}
+
 function quadrantBg(pct: number, baseRgb: string): string {
   const alpha = Math.min(0.45, 0.12 + (pct / 60) * 0.33);
   return `rgba(${baseRgb}, ${alpha.toFixed(2)})`;
@@ -255,10 +276,15 @@ export function BiomechLabPanel({
 }: BiomechLabPanelProps) {
   const [labTab, setLabTab] = useState<LabTab>('presets');
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
 
+  const selectedSkillId = useAppStore((s) => s.selectedSkillId);
+  const setActiveModule = useAppStore((s) => s.setActiveModule);
   const updateParam = useAppStore((s) => s.updateParam);
   const setParams = useAppStore((s) => s.setParams);
   const resetParamsToSkill = useAppStore((s) => s.resetParamsToSkill);
+
+  const activeSkill = useMemo(() => getSkillById(selectedSkillId), [selectedSkillId]);
 
   const { quadrantPressure, comEccentricity } = simulation;
   const comDotX = 50 + comEccentricity.foreAftRatio * 26;
@@ -280,6 +306,20 @@ export function BiomechLabPanel({
 
   return (
     <div className="space-y-4">
+      {/* Compact Active Skill Context Pill */}
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-1.5 text-xs">
+        <span className="truncate text-sky-100">
+          当前技能：<strong className="font-semibold text-white">{activeSkill.titleZh}</strong>
+        </span>
+        <button
+          type="button"
+          onClick={() => setActiveModule('curriculum')}
+          className="shrink-0 rounded-md border border-sky-400/40 bg-slate-950/70 px-2 py-0.5 text-[11px] font-medium text-sky-200 transition hover:bg-sky-500/20"
+        >
+          切换
+        </button>
+      </div>
+
       {/* Header */}
       <div className="flex items-center justify-between gap-2">
         <div>
@@ -295,13 +335,24 @@ export function BiomechLabPanel({
           onClick={() => {
             setActivePresetId(null);
             resetParamsToSkill();
+            setResetNotice(`已重置为「${activeSkill.titleZh}」标准姿态参数。`);
+            setTimeout(() => setResetNotice(null), 2400);
           }}
-          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-slate-900/75 px-2.5 py-1 text-xs text-slate-200 transition hover:border-sky-400/60 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-slate-900/75 px-2.5 py-1 text-xs text-slate-200 transition hover:border-sky-400/60 hover:bg-slate-800"
         >
-          <RotateCcw className="h-3.5 w-3.5" />
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           重置
         </button>
       </div>
+
+      {resetNotice && (
+        <div
+          role="status"
+          className="rounded-lg border border-sky-500/40 bg-sky-950/50 px-2.5 py-1.5 text-[11px] text-sky-200"
+        >
+          {resetNotice}
+        </div>
+      )}
 
       {/* Compact 4-Metric Telemetry Strip visible across all 3 tabs */}
       <div className="grid grid-cols-2 gap-1.5 text-xs tabular-nums">
@@ -320,11 +371,14 @@ export function BiomechLabPanel({
         >
           <div className="text-[10px] text-slate-300">卡刃风险</div>
           <div
-            className={`mt-0.5 font-semibold ${
+            className={`mt-0.5 flex items-center gap-1 font-semibold ${
               simulation.catchEdgeRisk >= 60 ? 'text-rose-300' : 'text-emerald-300'
             }`}
           >
-            {simulation.catchEdgeRisk}%
+            {simulation.catchEdgeRisk >= 60 && (
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>{simulation.catchEdgeRisk}%</span>
           </div>
         </div>
         <div className="rounded-lg border border-white/10 bg-slate-900/80 px-2.5 py-2">
@@ -354,13 +408,13 @@ export function BiomechLabPanel({
           aria-selected={labTab === 'presets'}
           aria-controls="lab-panel-presets"
           onClick={() => setLabTab('presets')}
-          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
             labTab === 'presets'
               ? 'bg-sky-400 text-slate-950 shadow-sm'
               : 'text-slate-300 hover:bg-white/5 hover:text-white'
           }`}
         >
-          <FlaskConical className="h-3.5 w-3.5" />
+          <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
           实验预设
         </button>
         <button
@@ -370,13 +424,13 @@ export function BiomechLabPanel({
           aria-selected={labTab === 'sliders'}
           aria-controls="lab-panel-sliders"
           onClick={() => setLabTab('sliders')}
-          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
             labTab === 'sliders'
               ? 'bg-sky-400 text-slate-950 shadow-sm'
               : 'text-slate-300 hover:bg-white/5 hover:text-white'
           }`}
         >
-          <Sliders className="h-3.5 w-3.5" />
+          <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
           参数精调
         </button>
         <button
@@ -386,13 +440,13 @@ export function BiomechLabPanel({
           aria-selected={labTab === 'heatmap'}
           aria-controls="lab-panel-heatmap"
           onClick={() => setLabTab('heatmap')}
-          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
             labTab === 'heatmap'
               ? 'bg-sky-400 text-slate-950 shadow-sm'
               : 'text-slate-300 hover:bg-white/5 hover:text-white'
           }`}
         >
-          <Gauge className="h-3.5 w-3.5" />
+          <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
           压力热图
         </button>
       </div>
@@ -412,11 +466,12 @@ export function BiomechLabPanel({
                 <button
                   key={preset.id}
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => {
                     setActivePresetId(preset.id);
                     setParams(preset.params);
                   }}
-                  className={`rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                  className={`rounded-xl border p-3 text-left transition ${
                     selected
                       ? 'border-sky-400 bg-sky-500/15'
                       : 'border-white/10 bg-slate-900/75 hover:border-sky-400/50 hover:bg-slate-800/80'
@@ -453,7 +508,7 @@ export function BiomechLabPanel({
               </div>
               {group.items.map((cfg) => {
                 const val = activeParams[cfg.key];
-                const formatted = `${val > 0 && cfg.min < 0 ? `+${val}` : val}${cfg.unit}`;
+                const formatted = formatSliderValue(cfg, val);
                 const inputId = `slider-${cfg.key}`;
                 return (
                   <div key={cfg.key} className="space-y-1">

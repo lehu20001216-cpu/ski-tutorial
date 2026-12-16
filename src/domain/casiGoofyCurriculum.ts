@@ -658,16 +658,19 @@ export const CASI_GOOFY_SKILL_TREE: SkillNode[] = [
   },
 ];
 
-export function getSkillById(skillId: string): SkillNode {
-  const found = CASI_GOOFY_SKILL_TREE.find((s) => s.id === skillId);
-  return found ?? CASI_GOOFY_SKILL_TREE[0];
-}
+export const SKILL_BY_ID: ReadonlyMap<string, SkillNode> = new Map(
+  CASI_GOOFY_SKILL_TREE.map((skill) => [skill.id, skill]),
+);
 
-const UNLOCK_QUALIFYING_LEVELS: SkillMasteryLevel[] = [
+export const UNLOCK_QUALIFYING_LEVEL_SET: ReadonlySet<SkillMasteryLevel> = new Set([
   'practicing',
   'proficient',
   'mastered',
-];
+]);
+
+export function getSkillById(skillId: string): SkillNode {
+  return SKILL_BY_ID.get(skillId) ?? CASI_GOOFY_SKILL_TREE[0];
+}
 
 /**
  * Checks whether a skill's prerequisites are satisfied by real on-snow practice.
@@ -676,12 +679,12 @@ export function isSkillUnlocked(
   skillId: string,
   masteryMap: Record<string, SkillMasteryLevel>,
 ): boolean {
-  const skill = CASI_GOOFY_SKILL_TREE.find((s) => s.id === skillId);
+  const skill = SKILL_BY_ID.get(skillId);
   if (!skill) return false;
   if (skill.prerequisites.length === 0) return true;
   return skill.prerequisites.every((prereqId) => {
     const level = masteryMap[prereqId] ?? 'locked';
-    return UNLOCK_QUALIFYING_LEVELS.includes(level);
+    return UNLOCK_QUALIFYING_LEVEL_SET.has(level);
   });
 }
 

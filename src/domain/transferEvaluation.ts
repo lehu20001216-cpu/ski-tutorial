@@ -32,11 +32,13 @@ const VALID_SNOW_CONDITIONS: ReadonlySet<string> = new Set<SnowCondition>([
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+function daysBetweenMs(olderMs: number, newerMs: number): number {
+  if (Number.isNaN(olderMs) || Number.isNaN(newerMs)) return 0;
+  return Math.max(0, Math.floor((newerMs - olderMs) / (1000 * 60 * 60 * 24)));
+}
+
 function daysBetween(olderIso: string, newerIso: string): number {
-  const a = Date.parse(olderIso);
-  const b = Date.parse(newerIso);
-  if (Number.isNaN(a) || Number.isNaN(b)) return 0;
-  return Math.max(0, Math.floor((b - a) / (1000 * 60 * 60 * 24)));
+  return daysBetweenMs(Date.parse(olderIso), Date.parse(newerIso));
 }
 
 function compareIsoAsc(a: OnSnowSessionLog, b: OnSnowSessionLog): number {
@@ -76,6 +78,7 @@ export function evaluateSkillTransfer(
   }
 
   const cognitiveSet = new Set(cognitiveCompletedIds);
+  const todayMs = Date.parse(todayIso);
   const rawMastery: Record<string, SkillMasteryLevel> = {};
   const summaries: Record<string, SkillTransferSummary> = {};
 
@@ -121,7 +124,7 @@ export function evaluateSkillTransfer(
     rawMastery[skill.id] = mastery;
 
     const latest = skillLogs.length > 0 ? skillLogs[skillLogs.length - 1] : null;
-    const daysSinceLast = latest ? daysBetween(latest.dateIso, todayIso) : null;
+    const daysSinceLast = latest ? daysBetweenMs(Date.parse(latest.dateIso), todayMs) : null;
     const retention = computeRetentionStatus(daysSinceLast);
 
     let nextActionZh = '完成前置技能的雪场实操后再解锁。';
@@ -427,11 +430,38 @@ export function validateArchivePayload(raw: unknown): ArchiveValidationResult {
     }
   }
 
+  let onboardingCompleted: boolean | undefined;
+  if (obj.onboardingCompleted !== undefined) {
+    if (typeof obj.onboardingCompleted !== 'boolean') {
+      return { ok: false, error: 'onboardingCompleted 必须为布尔值。' };
+    }
+    onboardingCompleted = obj.onboardingCompleted;
+  }
+
+  let onboardingRecommendedSkillId: string | null | undefined;
+  if (obj.onboardingRecommendedSkillId !== undefined) {
+    if (obj.onboardingRecommendedSkillId === null) {
+      onboardingRecommendedSkillId = null;
+    } else if (
+      typeof obj.onboardingRecommendedSkillId === 'string' &&
+      !FORBIDDEN_KEYS.has(obj.onboardingRecommendedSkillId) &&
+      validSkillIds.has(obj.onboardingRecommendedSkillId)
+    ) {
+      onboardingRecommendedSkillId = obj.onboardingRecommendedSkillId;
+    } else {
+      return { ok: false, error: 'onboardingRecommendedSkillId 必须为 null 或合法的课程节点 ID。' };
+    }
+  }
+
   return {
     ok: true,
     data: {
       logs: validatedLogs,
       cognitiveCompletedIds: validatedCognitive,
+      ...(onboardingCompleted !== undefined ? { onboardingCompleted } : {}),
+      ...(onboardingRecommendedSkillId !== undefined
+        ? { onboardingRecommendedSkillId }
+        : {}),
     },
   };
 }

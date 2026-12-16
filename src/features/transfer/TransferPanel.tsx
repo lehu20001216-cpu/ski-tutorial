@@ -1,12 +1,15 @@
-import { type ChangeEvent, useMemo, useRef, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
   ClipboardCopy,
   Download,
   Mountain,
+  Pencil,
   ShieldAlert,
+  Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   CASI_GOOFY_SKILL_TREE,
@@ -20,6 +23,7 @@ import {
   validateArchivePayload,
 } from '@/domain/transferEvaluation';
 import type {
+  OnSnowSessionLog,
   SkillTransferSummary,
   SlopeType,
   SnowCondition,
@@ -53,7 +57,13 @@ export function TransferPanel({
   const logs = useAppStore((s) => s.logs);
   const cognitiveCompletedIds = useAppStore((s) => s.cognitiveCompletedIds);
   const pinnedDrillFaultIds = useAppStore((s) => s.pinnedDrillFaultIds);
+  const onboardingCompleted = useAppStore((s) => s.onboardingCompleted);
+  const onboardingRecommendedSkillId = useAppStore(
+    (s) => s.onboardingRecommendedSkillId,
+  );
   const addOnSnowLog = useAppStore((s) => s.addOnSnowLog);
+  const updateOnSnowLog = useAppStore((s) => s.updateOnSnowLog);
+  const deleteOnSnowLog = useAppStore((s) => s.deleteOnSnowLog);
   const importArchive = useAppStore((s) => s.importArchive);
   const selectSkill = useAppStore((s) => s.selectSkill);
 
@@ -139,11 +149,88 @@ export function TransferPanel({
   // Copy & Import/Export status
   const [copiedMission, setCopiedMission] = useState(false);
   const [copyStatusNotice, setCopyStatusNotice] = useState<string | null>(null);
+  const [logStatusNotice, setLogStatusNotice] = useState<string | null>(null);
   const [archiveNotice, setArchiveNotice] = useState<{
     type: 'ok' | 'error';
     message: string;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Inline edit & 2-step delete state for saved logs
+  const [editingLogId, setEditingLogId] = useState<string | null>(null);
+  const [editDate, setEditDate] = useState(todayIso);
+  const [editSlope, setEditSlope] = useState<SlopeType>('green-gentle');
+  const [editSnow, setEditSnow] = useState<SnowCondition>('groomed');
+  const [editSuccess, setEditSuccess] = useState(75);
+  const [editCatchCount, setEditCatchCount] = useState(0);
+  const [editFaultIds, setEditFaultIds] = useState<string[]>([]);
+  const [editNotes, setEditNotes] = useState('');
+  const [confirmDeleteLogId, setConfirmDeleteLogId] = useState<string | null>(
+    null,
+  );
+
+  const showLogNotice = (msg: string) => {
+    setLogStatusNotice(msg);
+    setTimeout(() => setLogStatusNotice(null), 2800);
+  };
+
+  const startEditingLog = (log: OnSnowSessionLog) => {
+    setConfirmDeleteLogId(null);
+    setEditingLogId(log.id);
+    setEditDate(log.dateIso);
+    setEditSlope(log.slopeType);
+    setEditSnow(log.snowCondition);
+    setEditSuccess(log.successRatePct);
+    setEditCatchCount(log.caughtEdgeCount);
+    setEditFaultIds(log.observedFaultIds);
+    setEditNotes(log.notes);
+  };
+
+  const toggleEditFault = (faultId: string) => {
+    setEditFaultIds((prev) =>
+      prev.includes(faultId)
+        ? prev.filter((id) => id !== faultId)
+        : [...prev, faultId],
+    );
+  };
+
+  const handleSaveEditLog = (logId: string) => {
+    updateOnSnowLog(logId, {
+      dateIso: editDate || todayIso,
+      slopeType: editSlope,
+      snowCondition: editSnow,
+      successRatePct: editSuccess,
+      caughtEdgeCount: editCatchCount,
+      observedFaultIds: editFaultIds,
+      notes: editNotes.trim() || '雪场常规实操记录',
+    });
+    setEditingLogId(null);
+    showLogNotice('已更新该条雪场实操记录，掌握度已同步重算。');
+  };
+
+  const handleConfirmDeleteLog = (logId: string) => {
+    deleteOnSnowLog(logId);
+    setConfirmDeleteLogId(null);
+    if (editingLogId === logId) setEditingLogId(null);
+    showLogNotice('已删除该条雪场实操记录，掌握度已同步重算。');
+  };
+
+  const handleSubmitLog = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    addOnSnowLog({
+      skillId: skill.id,
+      dateIso: logDate || todayIso,
+      slopeType: logSlope,
+      snowCondition: logSnow,
+      successRatePct: logSuccess,
+      caughtEdgeCount: logCatchCount,
+      observedFaultIds: selectedFaultIds,
+      notes: logNotes.trim() || '雪场常规实操记录',
+    });
+    setLogNotes('');
+    setSelectedFaultIds([]);
+    showLogNotice(`已保存「${skill.titleZh}」雪场实操记录并更新掌握度。`);
+  };
 
   const toggleFormFault = (faultId: string) => {
     setSelectedFaultIds((prev) =>
@@ -199,6 +286,8 @@ export function TransferPanel({
       exportedAt: new Date().toISOString(),
       logs,
       cognitiveCompletedIds,
+      onboardingCompleted,
+      onboardingRecommendedSkillId,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json',
@@ -256,14 +345,14 @@ export function TransferPanel({
               <Mountain className="h-4 w-4 text-sky-400" />
               下次雪场实战任务单（3 项闭环）
             </h2>
-            <p className="text-[11px] text-slate-300">
-              自动结合保持率衰减、DAG 进度与纠错清单生成
+            <p className="text-[11px] text-slate-200">
+              自动结合保持率衰减、前置路线进度与纠错清单生成
             </p>
           </div>
           <button
             type="button"
             onClick={handleCopyMission}
-            className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-sky-400/50 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-0 sm:px-2.5 sm:py-1"
+            className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-sky-400/50 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-500/25 sm:min-h-0 sm:px-2.5 sm:py-1"
           >
             {copiedMission ? (
               <>
@@ -302,7 +391,7 @@ export function TransferPanel({
                   <button
                     type="button"
                     onClick={() => selectSkill(item.skillId!)}
-                    className="text-[11px] text-slate-300 underline decoration-slate-600 hover:text-sky-300"
+                    className="inline-flex min-h-[44px] items-center rounded-lg border border-sky-400/50 bg-sky-500/15 px-3.5 py-2 text-xs font-medium text-sky-200 transition hover:bg-sky-500/25 sm:min-h-[32px] sm:px-2.5 sm:py-1 sm:text-[11px]"
                   >
                     定位此技能
                   </button>
@@ -311,13 +400,13 @@ export function TransferPanel({
               <div className="mt-0.5 font-semibold text-slate-100">
                 {item.titleZh}
               </div>
-              <div className="text-[11px] text-slate-400">{item.subtitleZh}</div>
+              <div className="text-[11px] text-slate-200">{item.subtitleZh}</div>
               <p className="mt-1 text-slate-200">
                 <span className="text-sky-300">提示：</span>
                 {item.cueZh}
               </p>
-              <p className="mt-0.5 text-slate-300">
-                <span className="text-emerald-300">目标（KR）：</span>
+              <p className="mt-0.5 text-slate-200">
+                <span className="text-emerald-300">雪场通关标准：</span>
                 {item.krTargetZh}
               </p>
             </div>
@@ -340,9 +429,9 @@ export function TransferPanel({
         <div className="space-y-1.5">
           {stageProgress.map((sp) => (
             <div key={sp.stage} className="space-y-0.5 text-[11px]">
-              <div className="flex justify-between text-slate-300">
+              <div className="flex justify-between text-slate-200">
                 <span>{sp.stageLabel}</span>
-                <span className="tabular-nums text-slate-400">
+                <span className="tabular-nums text-slate-300">
                   {sp.practicingOrAbove}/{sp.total} 实操 · {sp.mastered} 掌握
                 </span>
               </div>
@@ -361,7 +450,7 @@ export function TransferPanel({
           <div className="rounded-lg border border-white/10 bg-slate-900/75 p-2.5 text-[11px]">
             <div className="font-semibold text-slate-200">高频失误 Top 3</div>
             {profileStats.topFaults.length === 0 ? (
-              <div className="mt-1 text-slate-400">尚无失误记录</div>
+              <div className="mt-1 text-slate-300">尚无失误记录</div>
             ) : (
               <ul className="mt-1 space-y-1 text-slate-300">
                 {profileStats.topFaults.map(({ fault, count }) => (
@@ -398,7 +487,10 @@ export function TransferPanel({
       </section>
 
       {/* 3. Enhanced On-Snow Debrief Form */}
-      <section className="space-y-3 rounded-xl border border-white/10 bg-slate-900/75 p-3.5 text-xs">
+      <form
+        onSubmit={handleSubmitLog}
+        className="space-y-3 rounded-xl border border-white/10 bg-slate-900/75 p-3.5 text-xs"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-semibold text-slate-100">
@@ -412,20 +504,20 @@ export function TransferPanel({
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <label className="block">
-            <span className="text-[11px] text-slate-300">训练日期</span>
+            <span className="text-[11px] text-slate-200">训练日期</span>
             <input
               type="date"
               value={logDate}
               onChange={(e) => setLogDate(e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-base tabular-nums text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-0 sm:px-2 sm:text-xs"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-base tabular-nums text-slate-100 sm:min-h-0 sm:px-2 sm:text-xs"
             />
           </label>
           <label className="block">
-            <span className="text-[11px] text-slate-300">雪道坡度</span>
+            <span className="text-[11px] text-slate-200">雪道坡度</span>
             <select
               value={logSlope}
               onChange={(e) => setLogSlope(e.target.value as SlopeType)}
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-base text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-0 sm:px-2 sm:text-xs"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-base text-slate-100 sm:min-h-0 sm:px-2 sm:text-xs"
             >
               {(Object.keys(SLOPE_LABELS) as SlopeType[]).map((k) => (
                 <option key={k} value={k}>
@@ -435,11 +527,11 @@ export function TransferPanel({
             </select>
           </label>
           <label className="block">
-            <span className="text-[11px] text-slate-300">雪况环境</span>
+            <span className="text-[11px] text-slate-200">雪况环境</span>
             <select
               value={logSnow}
               onChange={(e) => setLogSnow(e.target.value as SnowCondition)}
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-base text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-0 sm:px-2 sm:text-xs"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-base text-slate-100 sm:min-h-0 sm:px-2 sm:text-xs"
             >
               {(Object.keys(SNOW_LABELS) as SnowCondition[]).map((k) => (
                 <option key={k} value={k}>
@@ -453,7 +545,7 @@ export function TransferPanel({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="block space-y-1">
             <div className="flex justify-between text-[11px]">
-              <span className="text-slate-300">本次动作成功率</span>
+              <span className="text-slate-200">本次动作成功率</span>
               <span className="font-mono font-semibold tabular-nums text-emerald-300">
                 {logSuccess}%
               </span>
@@ -470,13 +562,13 @@ export function TransferPanel({
             />
           </label>
           <div>
-            <span className="block text-[11px] text-slate-300">高危卡刃次数</span>
+            <span className="block text-[11px] text-slate-200">高危卡刃次数</span>
             <div className="mt-1 flex items-center gap-2">
               <button
                 type="button"
                 aria-label="减少卡刃次数"
                 onClick={() => setLogCatchCount((c) => Math.max(0, c - 1))}
-                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-600 bg-slate-950/80 text-base font-bold text-slate-100 transition hover:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-[34px] sm:min-w-[34px] sm:text-sm"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-600 bg-slate-950/80 text-base font-bold text-slate-100 transition hover:border-sky-400 sm:min-h-[34px] sm:min-w-[34px] sm:text-sm"
               >
                 −
               </button>
@@ -490,7 +582,7 @@ export function TransferPanel({
                 type="button"
                 aria-label="增加卡刃次数"
                 onClick={() => setLogCatchCount((c) => Math.min(30, c + 1))}
-                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-600 bg-slate-950/80 text-base font-bold text-slate-100 transition hover:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-[34px] sm:min-w-[34px] sm:text-sm"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-600 bg-slate-950/80 text-base font-bold text-slate-100 transition hover:border-sky-400 sm:min-h-[34px] sm:min-w-[34px] sm:text-sm"
               >
                 +
               </button>
@@ -500,10 +592,14 @@ export function TransferPanel({
 
         {/* Multi-select observed faults */}
         <div>
-          <div className="mb-1.5 text-[11px] text-slate-300">
+          <div className="mb-1.5 text-[11px] text-slate-200">
             本次观察到的典型失误（可多选）
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="group"
+            aria-label="本次观察到的典型失误"
+          >
             {FAULT_CATALOG.map((f) => {
               const active = selectedFaultIds.includes(f.id);
               return (
@@ -512,10 +608,10 @@ export function TransferPanel({
                   type="button"
                   aria-pressed={active}
                   onClick={() => toggleFormFault(f.id)}
-                  className={`min-h-[40px] rounded-md border px-2.5 py-1.5 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-0 sm:px-2 sm:py-1 sm:text-[11px] ${
+                  className={`min-h-[40px] rounded-md border px-2.5 py-1.5 text-xs transition sm:min-h-0 sm:px-2 sm:py-1 sm:text-[11px] ${
                     active
                       ? 'border-rose-400 bg-rose-500/20 text-rose-200'
-                      : 'border-slate-700 bg-slate-950/60 text-slate-300 hover:border-slate-500'
+                      : 'border-slate-700 bg-slate-950/60 text-slate-200 hover:border-slate-500'
                   }`}
                 >
                   {f.titleZh}
@@ -526,37 +622,32 @@ export function TransferPanel({
         </div>
 
         <label className="block">
-          <span className="text-[11px] text-slate-300">滑行复盘备注</span>
+          <span className="text-[11px] text-slate-200">滑行复盘备注</span>
           <input
             type="text"
             value={logNotes}
             onChange={(e) => setLogNotes(e.target.value)}
             placeholder="例如：右脚先放平时入弯更顺，前刃切后刃还略紧张"
-            className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-base text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-0 sm:text-xs"
+            className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-base text-slate-100 placeholder:text-slate-400 sm:min-h-0 sm:text-xs"
           />
         </label>
 
         <button
-          type="button"
-          onClick={() => {
-            addOnSnowLog({
-              skillId: skill.id,
-              dateIso: logDate || todayIso,
-              slopeType: logSlope,
-              snowCondition: logSnow,
-              successRatePct: logSuccess,
-              caughtEdgeCount: logCatchCount,
-              observedFaultIds: selectedFaultIds,
-              notes: logNotes.trim() || '雪场常规实操记录',
-            });
-            setLogNotes('');
-            setSelectedFaultIds([]);
-          }}
-          className="min-h-[44px] w-full rounded-lg bg-emerald-500 py-2.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 sm:min-h-0 sm:py-2"
+          type="submit"
+          className="min-h-[44px] w-full rounded-lg bg-emerald-500 py-2.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 sm:min-h-0 sm:py-2"
         >
           保存雪场实操记录（更新掌握度）
         </button>
-      </section>
+
+        {logStatusNotice && (
+          <div
+            role="status"
+            className="rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-2.5 py-1.5 text-[11px] text-emerald-200"
+          >
+            {logStatusNotice}
+          </div>
+        )}
+      </form>
 
       {/* 4. Schema-Validated JSON Export / Import */}
       <section className="space-y-2 rounded-xl border border-white/10 bg-slate-950/60 p-3 text-xs">
@@ -568,17 +659,17 @@ export function TransferPanel({
             <button
               type="button"
               onClick={handleExportJson}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-600 bg-slate-900/75 px-2.5 py-1 text-[11px] text-slate-200 hover:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-600 bg-slate-900/75 px-2.5 py-1 text-[11px] text-slate-200 hover:border-sky-400"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
               导出 JSON
             </button>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-600 bg-slate-900/75 px-2.5 py-1 text-[11px] text-slate-200 hover:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-600 bg-slate-900/75 px-2.5 py-1 text-[11px] text-slate-200 hover:border-sky-400"
             >
-              <Upload className="h-3.5 w-3.5" />
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               导入 JSON
             </button>
             <input
@@ -593,44 +684,240 @@ export function TransferPanel({
         </div>
         {archiveNotice && (
           <div
+            role="status"
             className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] ${
               archiveNotice.type === 'ok'
                 ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
                 : 'border-rose-500/40 bg-rose-500/10 text-rose-200'
             }`}
           >
-            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {archiveNotice.message}
           </div>
         )}
       </section>
 
-      {/* 5. Skill Session History */}
-      <section className="space-y-1.5">
-        <div className="text-xs font-semibold text-slate-300">
+      {/* 5. Skill Session History with Inline Edit & 2-Step Delete */}
+      <section className="space-y-2">
+        <div className="text-xs font-semibold text-slate-200">
           「{skill.titleZh}」历史雪场记录（{skillLogs.length} 条）
         </div>
         {skillLogs.length === 0 ? (
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
+          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-300">
             尚无此技能的真实雪场实操记录。
           </div>
         ) : (
-          skillLogs.map((l) => (
-            <div
-              key={l.id}
-              className="rounded-lg border border-white/10 bg-slate-950/60 p-2.5 text-xs text-slate-200"
-            >
-              <div className="flex flex-wrap justify-between gap-1 text-[11px] tabular-nums text-slate-400">
-                <span>
-                  {l.dateIso} · {SLOPE_LABELS[l.slopeType]} · {SNOW_LABELS[l.snowCondition]}
-                </span>
-                <span className="text-slate-200">
-                  成功率 {l.successRatePct}% · 卡刃 {l.caughtEdgeCount} 次
-                </span>
+          skillLogs.map((l) => {
+            const isEditing = editingLogId === l.id;
+            const isConfirmingDelete = confirmDeleteLogId === l.id;
+
+            if (isEditing) {
+              return (
+                <div
+                  key={l.id}
+                  className="space-y-2.5 rounded-lg border border-sky-400/50 bg-slate-900/85 p-3 text-xs text-slate-200"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-sky-200">编辑实操记录</span>
+                    <button
+                      type="button"
+                      onClick={() => setEditingLogId(null)}
+                      aria-label="取消编辑"
+                      className="rounded p-1 text-slate-300 hover:bg-white/10"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <label className="block">
+                      <span className="text-[11px] text-slate-200">日期</span>
+                      <input
+                        type="date"
+                        value={editDate}
+                        onChange={(e) => setEditDate(e.target.value)}
+                        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1 text-xs tabular-nums text-slate-100"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[11px] text-slate-200">坡度</span>
+                      <select
+                        value={editSlope}
+                        onChange={(e) => setEditSlope(e.target.value as SlopeType)}
+                        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1 text-xs text-slate-100"
+                      >
+                        {(Object.keys(SLOPE_LABELS) as SlopeType[]).map((k) => (
+                          <option key={k} value={k}>
+                            {SLOPE_LABELS[k]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className="text-[11px] text-slate-200">雪况</span>
+                      <select
+                        value={editSnow}
+                        onChange={(e) => setEditSnow(e.target.value as SnowCondition)}
+                        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1 text-xs text-slate-100"
+                      >
+                        {(Object.keys(SNOW_LABELS) as SnowCondition[]).map((k) => (
+                          <option key={k} value={k}>
+                            {SNOW_LABELS[k]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="block">
+                      <span className="text-[11px] text-slate-200">
+                        成功率 ({editSuccess}%)
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={editSuccess}
+                        onChange={(e) => setEditSuccess(Number(e.target.value))}
+                        className="alpine-slider mt-1"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[11px] text-slate-200">卡刃次数</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={30}
+                        value={editCatchCount}
+                        onChange={(e) =>
+                          setEditCatchCount(
+                            Math.max(0, Math.min(30, Number(e.target.value) || 0)),
+                          )
+                        }
+                        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1 text-xs tabular-nums text-slate-100"
+                      />
+                    </label>
+                  </div>
+                  <div>
+                    <span className="mb-1 block text-[11px] text-slate-200">
+                      典型失误
+                    </span>
+                    <div
+                      className="flex flex-wrap gap-1"
+                      role="group"
+                      aria-label="编辑观察到的典型失误"
+                    >
+                      {FAULT_CATALOG.map((f) => {
+                        const active = editFaultIds.includes(f.id);
+                        return (
+                          <button
+                            key={f.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => toggleEditFault(f.id)}
+                            className={`rounded border px-2 py-0.5 text-[11px] transition ${
+                              active
+                                ? 'border-rose-400 bg-rose-500/20 text-rose-200'
+                                : 'border-slate-700 bg-slate-950/60 text-slate-300'
+                            }`}
+                          >
+                            {f.titleZh}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <label className="block">
+                    <span className="text-[11px] text-slate-200">备注</span>
+                    <input
+                      type="text"
+                      value={editNotes}
+                      onChange={(e) => setEditNotes(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1 text-xs text-slate-100"
+                    />
+                  </label>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingLogId(null)}
+                      className="rounded-lg border border-slate-600 px-3 py-1 text-[11px] text-slate-200 hover:bg-white/5"
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSaveEditLog(l.id)}
+                      className="rounded-lg bg-sky-400 px-3 py-1 text-[11px] font-semibold text-slate-950 hover:bg-sky-300"
+                    >
+                      保存修改
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={l.id}
+                className="rounded-lg border border-white/10 bg-slate-950/60 p-2.5 text-xs text-slate-200"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] tabular-nums text-slate-300">
+                  <span>
+                    {l.dateIso} · {SLOPE_LABELS[l.slopeType]} · {SNOW_LABELS[l.snowCondition]}
+                  </span>
+                  <span className="font-medium text-slate-100">
+                    成功率 {l.successRatePct}% · 卡刃 {l.caughtEdgeCount} 次
+                  </span>
+                </div>
+                <div className="mt-1 text-slate-200">{l.notes}</div>
+                <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5 border-t border-white/5 pt-2">
+                  {isConfirmingDelete ? (
+                    <>
+                      <span className="mr-auto text-[11px] text-rose-300">
+                        确定删除该记录？
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteLogId(null)}
+                        className="rounded-md border border-slate-600 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-white/5"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmDeleteLog(l.id)}
+                        className="rounded-md bg-rose-500 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-400"
+                      >
+                        确认删除
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => startEditingLog(l)}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900/75 px-2 py-0.5 text-[11px] text-slate-200 hover:border-sky-400"
+                      >
+                        <Pencil className="h-3 w-3" aria-hidden="true" />
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingLogId(null);
+                          setConfirmDeleteLogId(l.id);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900/75 px-2 py-0.5 text-[11px] text-rose-200 hover:border-rose-400"
+                      >
+                        <Trash2 className="h-3 w-3" aria-hidden="true" />
+                        删除
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-              <div className="mt-1 text-slate-300">{l.notes}</div>
-            </div>
-          ))
+            );
+          })
         )}
       </section>
     </div>

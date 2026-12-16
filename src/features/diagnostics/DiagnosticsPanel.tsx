@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   BookmarkCheck,
   BookmarkPlus,
   CheckCircle2,
@@ -9,6 +10,7 @@ import {
   RotateCcw,
   SearchCheck,
 } from 'lucide-react';
+import { getSkillById } from '@/domain/casiGoofyCurriculum';
 import {
   FAULT_CATALOG,
   SYMPTOM_OPTIONS,
@@ -45,12 +47,16 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
   const [tab, setTab] = useState<DiagTab>('live');
   const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([]);
 
+  const selectedSkillId = useAppStore((s) => s.selectedSkillId);
+  const setActiveModule = useAppStore((s) => s.setActiveModule);
   const pinnedDrillFaultIds = useAppStore((s) => s.pinnedDrillFaultIds);
   const compareMode = useAppStore((s) => s.compareMode);
   const togglePinFault = useAppStore((s) => s.togglePinFault);
   const setPreviewErrorParams = useAppStore((s) => s.setPreviewErrorParams);
   const setCompareMode = useAppStore((s) => s.setCompareMode);
   const resetParamsToSkill = useAppStore((s) => s.resetParamsToSkill);
+
+  const activeSkill = useMemo(() => getSkillById(selectedSkillId), [selectedSkillId]);
 
   const symptomMatches = useMemo(
     () => matchFaultsBySymptoms(selectedSymptoms).slice(0, 2),
@@ -84,6 +90,20 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
 
   return (
     <div className="space-y-4">
+      {/* Compact Active Skill Context Pill */}
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-1.5 text-xs">
+        <span className="truncate text-sky-100">
+          当前技能：<strong className="font-semibold text-white">{activeSkill.titleZh}</strong>
+        </span>
+        <button
+          type="button"
+          onClick={() => setActiveModule('curriculum')}
+          className="shrink-0 rounded-md border border-sky-400/40 bg-slate-950/70 px-2 py-0.5 text-[11px] font-medium text-sky-200 transition hover:bg-sky-500/20"
+        >
+          切换
+        </button>
+      </div>
+
       {/* Header & Mode Switch */}
       <div className="space-y-2.5">
         <div>
@@ -105,26 +125,26 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
             type="button"
             aria-pressed={tab === 'live'}
             onClick={() => setTab('live')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
               tab === 'live'
                 ? 'bg-sky-500 text-slate-950'
                 : 'text-slate-300 hover:bg-slate-800'
             }`}
           >
-            <Activity className="h-3.5 w-3.5" />
+            <Activity className="h-3.5 w-3.5" aria-hidden="true" />
             实时 3D 姿态诊断 ({liveFaults.length})
           </button>
           <button
             type="button"
             aria-pressed={tab === 'symptom'}
             onClick={() => setTab('symptom')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
               tab === 'symptom'
                 ? 'bg-sky-500 text-slate-950'
                 : 'text-slate-300 hover:bg-slate-800'
             }`}
           >
-            <SearchCheck className="h-3.5 w-3.5" />
+            <SearchCheck className="h-3.5 w-3.5" aria-hidden="true" />
             雪场症状反查向导
           </button>
         </div>
@@ -143,7 +163,7 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
               type="button"
               aria-pressed={compareMode === 'sideBySide'}
               onClick={toggleCompareError}
-              className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+              className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
                 compareMode === 'sideBySide'
                   ? 'border-rose-400/70 bg-rose-500/20 text-rose-200'
                   : 'border-slate-600 bg-slate-950/60 text-slate-200 hover:border-sky-400'
@@ -169,7 +189,7 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
                     key={f.id}
                     type="button"
                     onClick={() => reproduceFaultIn3D(f)}
-                    className="rounded-md border border-slate-700 bg-slate-900/75 px-2.5 py-1 text-[11px] text-slate-200 transition hover:border-rose-400/60 hover:text-rose-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                    className="rounded-md border border-slate-700 bg-slate-900/75 px-2.5 py-1 text-[11px] text-slate-200 transition hover:border-rose-400/60 hover:text-rose-200"
                   >
                     复现：{f.titleZh}
                   </button>
@@ -217,7 +237,7 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
                     type="button"
                     aria-pressed={checked}
                     onClick={() => toggleSymptom(sym.id)}
-                    className={`rounded-lg border p-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                    className={`rounded-lg border p-2.5 text-left transition ${
                       checked
                         ? 'border-sky-400 bg-sky-500/15'
                         : 'border-white/10 bg-slate-900/75 hover:border-slate-500'
@@ -297,17 +317,20 @@ function FaultCard({
     <div className="space-y-2 rounded-xl border border-rose-500/40 bg-slate-900/75 p-3.5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${sev.className}`}>
+          <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${sev.className}`}>
+            {fault.severity === 'high' && (
+              <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+            )}
             {sev.label}
           </span>
           <span className="font-semibold text-slate-100">{fault.titleZh}</span>
-          <span className="text-[11px] text-slate-400">{fault.titleEn}</span>
+          <span className="text-[11px] text-slate-300">{fault.titleEn}</span>
         </div>
         <button
           type="button"
           aria-pressed={pinned}
           onClick={onTogglePin}
-          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
             pinned
               ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
               : 'border-slate-600 bg-slate-950/60 text-slate-200 hover:border-sky-400'
@@ -359,18 +382,18 @@ function FaultCard({
           <button
             type="button"
             onClick={onReproduce}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose-500/50 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose-500/50 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/25"
           >
-            <Eye className="h-3.5 w-3.5" />
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
             在 3D 中复现该错误
           </button>
         )}
         <button
           type="button"
           onClick={onShowCorrect}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-500/25"
         >
-          <RotateCcw className="h-3.5 w-3.5" />
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           一键演示正确动作
         </button>
       </div>
