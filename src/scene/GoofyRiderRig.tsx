@@ -30,6 +30,383 @@ const UNIT_SPHERE = new THREE.SphereGeometry(1, 22, 22);
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 
 let cachedGoggleLensTexture: THREE.CanvasTexture | null = null;
+let cachedFabricMaps: {
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} | null = null;
+
+/**
+ * Generates high-resolution (1024x1024) procedural technical ripstop / Gore-Tex
+ * fabric micro-weave bump and roughness maps (100% offline).
+ */
+function getRipstopFabricMaps(): {
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} | null {
+  if (cachedFabricMaps) return cachedFabricMaps;
+  if (typeof document === 'undefined') return null;
+
+  const size = 1024;
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d');
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d');
+  if (!bCtx || !rCtx) return null;
+
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#d8d8d8';
+  rCtx.fillRect(0, 0, size, size);
+
+  // Fine plain micro-weave threads (every 4px)
+  bCtx.fillStyle = 'rgba(205, 205, 205, 0.28)';
+  for (let i = 0; i < size; i += 4) {
+    bCtx.fillRect(i, 0, 1, size);
+    bCtx.fillRect(0, i, size, 1);
+  }
+
+  // Signature technical ripstop reinforcement grid (every 32px)
+  for (let i = 0; i < size; i += 32) {
+    bCtx.fillStyle = 'rgba(245, 245, 245, 0.45)';
+    bCtx.fillRect(i, 0, 2, size);
+    bCtx.fillRect(0, i, size, 2);
+    bCtx.fillStyle = 'rgba(55, 55, 55, 0.25)';
+    bCtx.fillRect(i + 2, 0, 1, size);
+    bCtx.fillRect(0, i + 2, size, 1);
+
+    rCtx.fillStyle = 'rgba(175, 175, 175, 0.45)';
+    rCtx.fillRect(i, 0, 2, size);
+    rCtx.fillRect(0, i, size, 2);
+  }
+
+  // Deterministic subtle textile fiber variation
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 18000; i++) {
+    const x = Math.floor(rand() * size);
+    const y = Math.floor(rand() * size);
+    const bright = rand() > 0.5;
+    bCtx.fillStyle = bright ? 'rgba(220,220,220,0.18)' : 'rgba(90,90,90,0.18)';
+    bCtx.fillRect(x, y, 2, 2);
+    rCtx.fillStyle = bright ? 'rgba(240,240,240,0.16)' : 'rgba(185,185,185,0.16)';
+    rCtx.fillRect(x, y, 2, 2);
+  }
+
+  const configure = (canvas: HTMLCanvasElement) => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(8, 8);
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  cachedFabricMaps = {
+    bumpMap: configure(bumpCanvas),
+    roughnessMap: configure(roughCanvas),
+  };
+  return cachedFabricMaps;
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+interface GarmentMeshRecord {
+  mesh: THREE.SkinnedMesh;
+  restPositions: Float32Array;
+  regionFlags: Uint8Array;
+}
+
+// Region bitmask for fast anatomical color-blocking
+const REGION_ARM = 1;
+const REGION_LEG = 2;
+const REGION_HEAD = 4;
+const REGION_NECK = 8;
+
+/**
+ * Classifies each Mixamo bone index into anatomical garment regions once per skeleton.
+ */
+function buildBoneRegionTable(skeleton: THREE.Skeleton): Uint8Array {
+  const table = new Uint8Array(skeleton.bones.length);
+  for (let i = 0; i < skeleton.bones.length; i++) {
+    const name = skeleton.bones[i].name;
+    if (name.includes('Arm') || name.includes('Hand')) {
+      table[i] = REGION_ARM;
+    } else if (name.includes('UpLeg') || name.includes('Leg') || name.includes('Foot') || name.includes('Toe')) {
+      table[i] = REGION_LEG;
+    } else if (name.includes('Head') || name.includes('Eye')) {
+      table[i] = REGION_HEAD;
+    } else if (name.includes('Neck')) {
+      table[i] = REGION_NECK;
+    }
+  }
+  return table;
+}
+
+/**
+ * Clones and sculpts an Xbot SkinnedMesh BufferGeometry in bind-pose space into a continuous,
+ * tailored single-piece alpine snowboarder garment (relaxed jacket + raglan shoulders + snow pants
+ * with subtle deterministic fabric folds — zero primitive cylinders/spheres).
+ */
+function sculptContinuousGarmentGeometry(mesh: THREE.SkinnedMesh): GarmentMeshRecord {
+  const geom = mesh.geometry.clone();
+  const posAttr = geom.attributes.position as THREE.BufferAttribute;
+  const normAttr = geom.attributes.normal as THREE.BufferAttribute;
+  const skinIdxAttr = geom.attributes.skinIndex as THREE.BufferAttribute | undefined;
+  const skinWgtAttr = geom.attributes.skinWeight as THREE.BufferAttribute | undefined;
+
+  const count = posAttr.count;
+  const restPositions = new Float32Array(count * 3);
+  const regionFlags = new Uint8Array(count);
+  const boneRegions = mesh.skeleton ? buildBoneRegionTable(mesh.skeleton) : new Uint8Array(0);
+
+  for (let i = 0; i < count; i++) {
+    const x = posAttr.getX(i);
+    const y = posAttr.getY(i);
+    const z = posAttr.getZ(i);
+    restPositions[i * 3] = x;
+    restPositions[i * 3 + 1] = y;
+    restPositions[i * 3 + 2] = z;
+
+    const nx = normAttr ? normAttr.getX(i) : 0;
+    const ny = normAttr ? normAttr.getY(i) : 0;
+    const nz = normAttr ? normAttr.getZ(i) : 1;
+
+    // Accumulate anatomical region weights from skinning attributes
+    let wArm = 0;
+    let wLeg = 0;
+    let wHead = 0;
+    let wNeck = 0;
+    if (skinIdxAttr && skinWgtAttr && boneRegions.length > 0) {
+      for (let k = 0; k < 4; k++) {
+        const idx = skinIdxAttr.getComponent(i, k);
+        const w = skinWgtAttr.getComponent(i, k);
+        const flag = boneRegions[idx] ?? 0;
+        if (flag === REGION_ARM) wArm += w;
+        else if (flag === REGION_LEG) wLeg += w;
+        else if (flag === REGION_HEAD) wHead += w;
+        else if (flag === REGION_NECK) wNeck += w;
+      }
+    }
+
+    let rFlag = 0;
+    if (wArm > 0.35) rFlag |= REGION_ARM;
+    if (wLeg > 0.35) rFlag |= REGION_LEG;
+    if (wHead > 0.45) rFlag |= REGION_HEAD;
+    if (wNeck > 0.35) rFlag |= REGION_NECK;
+    regionFlags[i] = rFlag;
+
+    const absX = Math.abs(x);
+    let dx = 0;
+    let dy = 0;
+    let dz = 0;
+
+    if (wHead > 0.5 && y > 1.56) {
+      // Keep skull tucked cleanly inside the alpine helmet
+      const tuck = smoothstep(1.58, 1.66, y) * -0.004;
+      dx = nx * tuck;
+      dy = ny * tuck;
+      dz = nz * tuck;
+    } else if (wArm > 0.32 && absX > 0.165) {
+      // Continuous tailored ski jacket sleeves projected smoothly onto an elliptical sleeve envelope
+      // (eliminates Xbot bicep/elbow/forearm armor steps while keeping 100% SkinnedMesh articulation)
+      const handMask = smoothstep(0.65, 0.71, absX);
+      const ay = y - 1.438;
+      const az = z + 0.05;
+      const rCur = Math.hypot(ay, az);
+      const armT = clamp((absX - 0.17) / 0.50, 0, 1);
+      const rTarget = 0.072 * (1 - armT) + 0.056 * armT;
+      // Subtle deterministic elbow fabric folds around |x| ~ 0.43m
+      const elbowProx = Math.exp(-Math.pow((absX - 0.43) / 0.075, 2));
+      const fold = Math.sin(absX * 64 + y * 24 + z * 28) * 0.003 * elbowProx;
+      const blend = (1 - handMask) * smoothstep(0.165, 0.22, absX) * 0.82;
+
+      if (rCur > 1e-4 && handMask < 0.99) {
+        const rDesired = Math.max(rCur + 0.012 * (1 - handMask), rTarget + fold);
+        const rNew = rCur + (rDesired - rCur) * blend;
+        const scaleR = rNew / rCur;
+        dy = ay * (scaleR - 1);
+        dz = az * (scaleR - 1);
+        dx = nx * 0.006 * (1 - handMask);
+      }
+    } else if (y < 0.925 && (wLeg > 0.22 || y < 0.87)) {
+      // Continuous relaxed snow pants projected smoothly onto a tailored pant-leg envelope
+      // (eliminates Xbot robotic kneecap & thigh plate steps completely)
+      if (y < 0.095) {
+        // Keep Xbot robot foot tucked inside SculptedSnowboardBoot
+        const footTuck = -0.006 * (1 - smoothstep(0.06, 0.095, y));
+        dx = nx * footTuck;
+        dy = ny * footTuck;
+        dz = nz * footTuck;
+      } else {
+        const side = x >= 0 ? 1 : -1;
+        const legCx = side * 0.088;
+        const legCz = 0.006;
+        const lx = x - legCx;
+        const lz = z - legCz;
+        const rCur = Math.hypot(lx, lz);
+
+        // Smooth snow-pant radius profile from upper thigh down to flared boot cuff
+        const legT = clamp((y - 0.12) / 0.78, 0, 1); // 0 = ankle, 1 = upper thigh
+        const cuffFlare = smoothstep(0.28, 0.12, y) * 0.014;
+        const rTarget = (0.092 + legT * 0.026) + cuffFlare;
+
+        const kneeProx = Math.exp(-Math.pow((y - 0.53) / 0.085, 2));
+        const kneeFold = Math.sin(y * 52 + x * 26 + z * 22) * 0.0032 * kneeProx;
+
+        // Avoid inner-thigh overlap near x = 0 at crotch
+        const innerCrotchGuard = smoothstep(0.015, 0.055, absX) * (1 - smoothstep(0.76, 0.92, y) * 0.45);
+        const blend = smoothstep(0.095, 0.14, y) * 0.82 * innerCrotchGuard;
+
+        if (rCur > 1e-4) {
+          const rDesired = Math.max(rCur + 0.014, rTarget + kneeFold);
+          const rNew = rCur + (rDesired - rCur) * blend;
+          const scaleR = rNew / rCur;
+          dx = lx * (scaleR - 1);
+          dz = lz * (scaleR - 1);
+          dy = ny * 0.004;
+        }
+      }
+    } else {
+      // Continuous tailored athletic alpine ski jacket torso (y in [0.925, 1.56])
+      // Smoothly project recessed waist/mid-torso vertices outward onto a straight-draping
+      // athletic ski-jacket elliptical envelope (ZERO pinched corset, ZERO hip shelf)
+      const zCenter = 0.004;
+      const collarMask = smoothstep(1.47, 1.54, y) * (1 - smoothstep(0.10, 0.16, absX));
+      const shoulderMask = smoothstep(1.38, 1.48, y);
+
+      // Smooth elliptical jacket cross-section: relaxed hem (0.93) -> athletic straight waist (1.15) -> chest (1.38)
+      const hemToChest = clamp((y - 0.925) / 0.48, 0, 1);
+      const envRx = 0.214 - Math.sin(hemToChest * Math.PI) * 0.010; // ~0.214 at hem/chest, ~0.204 at waist
+      const envRz = 0.146 - Math.sin(hemToChest * Math.PI) * 0.006;
+
+      // Subtle deterministic waist hem fabric drape folds
+      const hemProx = Math.exp(-Math.pow((y - 1.02) / 0.08, 2));
+      const torsoFold = Math.sin(y * 44 + x * 20) * Math.cos(z * 26) * 0.0028 * hemProx;
+
+      const ang = Math.atan2(z - zCenter, x);
+      const targetX = Math.cos(ang) * (envRx + torsoFold);
+      const targetZ = zCenter + Math.sin(ang) * (envRz + torsoFold);
+      const rCur = Math.hypot(x, z - zCenter);
+      const rEnv = Math.hypot(targetX, targetZ - zCenter);
+
+      // Strong envelope projection through waist & lower torso (y in [0.925, 1.38]), tapering gently at shoulders & collar
+      const torsoEnvBlend =
+        (1 - collarMask) *
+        (1 - shoulderMask * 0.55) *
+        (1 - smoothstep(0.175, 0.245, absX));
+
+      if (rCur > 1e-4 && rEnv > rCur) {
+        const push = (rEnv - rCur) * torsoEnvBlend;
+        dx = (x / rCur) * push + nx * 0.010 * (1 - torsoEnvBlend);
+        dz = ((z - zCenter) / rCur) * push + nz * 0.010 * (1 - torsoEnvBlend);
+        dy = ny * 0.006;
+      } else {
+        const infl = 0.013 * (1 - collarMask * 0.3) + collarMask * 0.008 + torsoFold;
+        dx = nx * infl;
+        dy = ny * infl * 0.5;
+        dz = nz * infl;
+      }
+    }
+
+    posAttr.setXYZ(i, x + dx, y + dy, z + dz);
+  }
+
+  posAttr.needsUpdate = true;
+  geom.computeVertexNormals();
+  mesh.geometry = geom;
+
+  return { mesh, restPositions, regionFlags };
+}
+
+/**
+ * Paints crisp anatomical color-blocking directly onto the sculpted SkinnedMesh vertices:
+ * - Glacier-white (#f1f5f9) upper chest & raglan shoulder yoke with tailored seam line
+ * - Deep matte alpine navy (#15253d) lower torso & sleeves + baked waterproof front zipper track
+ * - Matte charcoal-navy (#0f172a) storm collar
+ * - Matte charcoal (#232c38) snow pants below the jacket hem with cuff reinforcement trim
+ */
+function paintGarmentVertexColors(record: GarmentMeshRecord, isErrorDemo: boolean): void {
+  const { mesh, restPositions, regionFlags } = record;
+  const geom = mesh.geometry;
+  const count = restPositions.length / 3;
+
+  let colorAttr = geom.attributes.color as THREE.BufferAttribute | undefined;
+  if (!colorAttr || colorAttr.count !== count) {
+    colorAttr = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+    geom.setAttribute('color', colorAttr);
+  }
+
+  const glacierWhite = new THREE.Color(isErrorDemo ? '#fda4af' : '#f1f5f9');
+  const seamLine = new THREE.Color(isErrorDemo ? '#881337' : '#94a3b8');
+  const alpineNavy = new THREE.Color(isErrorDemo ? '#9f1239' : '#15253d');
+  const jacketHem = new THREE.Color(isErrorDemo ? '#7f1d1d' : '#0f1b2d');
+  const stormCollar = new THREE.Color(isErrorDemo ? '#4c0519' : '#0f172a');
+  const zipperTrack = new THREE.Color(isErrorDemo ? '#4c0519' : '#0b1320');
+  const snowPants = new THREE.Color(isErrorDemo ? '#7f1d1d' : '#232c38');
+  const cuffTrim = new THREE.Color(isErrorDemo ? '#4c0519' : '#161d27');
+  const balaclavaDark = new THREE.Color('#141c2b');
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < count; i++) {
+    const x = restPositions[i * 3];
+    const y = restPositions[i * 3 + 1];
+    const z = restPositions[i * 3 + 2];
+    const absX = Math.abs(x);
+    const flags = regionFlags[i];
+
+    const isHead = (flags & REGION_HEAD) !== 0;
+    const isNeck = (flags & REGION_NECK) !== 0;
+    const isArm = (flags & REGION_ARM) !== 0;
+    const isLeg = (flags & REGION_LEG) !== 0;
+
+    if (isHead && y > 1.56) {
+      tmp.copy(balaclavaDark);
+    } else if (isNeck || (y >= 1.495 && absX < 0.115)) {
+      tmp.copy(stormCollar);
+    } else if (y < 0.925 && (isLeg || y < 0.89)) {
+      // Matte charcoal snow pants with subtle cuff reinforcement trim at boot top
+      tmp.copy(y >= 0.105 && y <= 0.155 ? cuffTrim : snowPants);
+    } else {
+      // Tailored ski jacket: crisp glacier-white upper chest/raglan yoke above seam line, deep matte navy below
+      const raglanSeamY = 1.305 + Math.max(0, absX - 0.15) * 0.45;
+      const inWhiteYoke = !isArm
+        ? y >= raglanSeamY
+        : absX < 0.245 && y >= raglanSeamY - 0.012;
+      const distToSeam = Math.abs(y - raglanSeamY);
+
+      if (distToSeam < 0.0065 && absX < 0.24) {
+        tmp.copy(seamLine);
+      } else if (inWhiteYoke) {
+        tmp.copy(glacierWhite);
+      } else if (y >= 0.925 && y < 0.955 && !isArm) {
+        tmp.copy(jacketHem);
+      } else {
+        tmp.copy(alpineNavy);
+      }
+
+      // Clean baked waterproof front zipper track on jacket centerline (zero floating box)
+      if (!isArm && z > 0.055 && absX < 0.010 && y >= 0.93 && y <= 1.505) {
+        tmp.copy(zipperTrack);
+      }
+    }
+
+    colorAttr.setXYZ(i, tmp.r, tmp.g, tmp.b);
+  }
+
+  colorAttr.needsUpdate = true;
+}
 
 /**
  * Generates an offline procedural iridescent sapphire-to-orange panoramic reflection texture
@@ -315,90 +692,6 @@ function GearMaterial({
 }
 
 /**
- * Tapered matte fabric tube portaled directly onto an Xbot bone, aligned strictly along
- * the bone-to-child vector (in Xbot cm units) so sleeves and snow-pant legs wrap limbs
- * with zero exposed robot ball-joints.
- */
-function BoneCladTube({
-  childPos,
-  radiusStart,
-  radiusEnd,
-  extendStart = 2.5,
-  extendEnd = 3.5,
-  capStart,
-  capEnd,
-  color,
-  capStartColor,
-  roughness = 0.86,
-  metalness = 0.03,
-  sheen = 0.32,
-}: {
-  childPos: THREE.Vector3;
-  radiusStart: number;
-  radiusEnd: number;
-  extendStart?: number;
-  extendEnd?: number;
-  capStart?: number;
-  capEnd?: number;
-  color: string;
-  capStartColor?: string;
-  roughness?: number;
-  metalness?: number;
-  sheen?: number;
-}) {
-  const { mid, quat, totalLen, endPos } = useMemo(() => {
-    const len = Math.max(childPos.length(), 1);
-    const dir = childPos.clone().normalize();
-    const total = len + extendStart + extendEnd;
-    const midpoint = dir.clone().multiplyScalar((len + extendEnd - extendStart) * 0.5);
-    const q = new THREE.Quaternion().setFromUnitVectors(UP_AXIS, dir);
-    return { mid: midpoint, quat: q, totalLen: total, endPos: childPos.clone() };
-  }, [childPos, extendStart, extendEnd]);
-
-  return (
-    <group>
-      <mesh position={mid} quaternion={quat} castShadow receiveShadow>
-        <cylinderGeometry args={[radiusEnd, radiusStart, totalLen, 20]} />
-        <meshPhysicalMaterial
-          color={color}
-          roughness={roughness}
-          metalness={metalness}
-          sheen={sheen}
-          sheenRoughness={0.74}
-        />
-      </mesh>
-      {capStart && (
-        <mesh geometry={UNIT_SPHERE} scale={[capStart, capStart, capStart]} castShadow>
-          <meshPhysicalMaterial
-            color={capStartColor ?? color}
-            roughness={roughness}
-            metalness={metalness}
-            sheen={sheen}
-            sheenRoughness={0.74}
-          />
-        </mesh>
-      )}
-      {capEnd && (
-        <mesh
-          geometry={UNIT_SPHERE}
-          position={endPos}
-          scale={[capEnd, capEnd, capEnd]}
-          castShadow
-        >
-          <meshPhysicalMaterial
-            color={color}
-            roughness={roughness}
-            metalness={metalness}
-            sheen={sheen}
-            sheenRoughness={0.74}
-          />
-        </mesh>
-      )}
-    </group>
-  );
-}
-
-/**
  * Sculpted insulated dark snowboard mitten/glove portaled onto LeftHand / RightHand bone,
  * occluding the splayed 5-finger robot hand in normal mode.
  */
@@ -449,157 +742,35 @@ function SnowboardMitten({
 }
 
 /**
- * Matte dark fleece neck gaiter portaled onto Neck bone to bridge jacket collar and helmet cleanly.
+ * Sculpted matte-dark storm neck gaiter & fitted lower-face balaclava contour portaled onto
+ * the Neck bone, rising cleanly to meet the panoramic goggles with zero black robot void.
  */
 function AlpineNeckGaiter({ isErrorDemo }: { isErrorDemo: boolean }) {
+  const gaiterColor = isErrorDemo ? '#4c0519' : '#111a28';
   return (
-    <group name="alpine-neck-gaiter" position={[0, 4.0, 0.2]} scale={100}>
-      <mesh castShadow>
-        <cylinderGeometry args={[0.092, 0.112, 0.125, 20]} />
+    <group name="alpine-neck-gaiter" position={[0, 4.2, 0.5]} scale={100}>
+      {/* Fitted storm neck gaiter tube */}
+      <mesh position={[0, 0.008, 0]} castShadow>
+        <cylinderGeometry args={[0.088, 0.106, 0.132, 24]} />
         <meshPhysicalMaterial
-          color={isErrorDemo ? '#4c0519' : '#0f172a'}
+          color={gaiterColor}
           roughness={0.9}
           metalness={0.02}
-          sheen={0.2}
-        />
-      </mesh>
-    </group>
-  );
-}
-
-/**
- * Matte navy + ice-white color-block alpine ski jacket + snow-skirt parented to Spine1.
- * Crisp glacier-white chest/shoulder yoke + deep matte navy lower torso with dark matte collar,
- * draping seamlessly over matte charcoal snow pants (zero waist gap / zero exposed pelvis bowl).
- */
-function AlpineSkiJacketShell({
-  isErrorDemo,
-}: {
-  isErrorDemo: boolean;
-}) {
-  const navyLowerColor = isErrorDemo ? '#9f1239' : '#16263d';
-  const navyHemColor = isErrorDemo ? '#881337' : '#111e33';
-  const glacierWhiteYoke = isErrorDemo ? '#fda4af' : '#f1f5f9';
-  const darkCollarColor = isErrorDemo ? '#4c0519' : '#0f172a';
-  const zipperColor = isErrorDemo ? '#4c0519' : '#0f172a';
-
-  return (
-    <group name="alpine-ski-jacket" position={[0, 3.0, 0.3]} scale={100}>
-      {/* Deep matte navy lower torso & snow-skirt draping generously past the waist/pelvis */}
-      <mesh
-        position={[0, -0.095, 0.004]}
-        scale={[1, 1, 0.85]}
-        castShadow
-        receiveShadow
-      >
-        <cylinderGeometry args={[0.184, 0.214, 0.36, 24]} />
-        <meshPhysicalMaterial
-          color={navyLowerColor}
-          roughness={0.86}
-          metalness={0.03}
-          sheen={0.34}
-          sheenRoughness={0.74}
-        />
-      </mesh>
-
-      {/* Reinforced lower snow-skirt hem band overlapping charcoal snow pants */}
-      <mesh position={[0, -0.275, 0.004]} scale={[1, 1, 0.85]} castShadow>
-        <cylinderGeometry args={[0.214, 0.218, 0.055, 24]} />
-        <meshPhysicalMaterial color={navyHemColor} roughness={0.88} metalness={0.03} />
-      </mesh>
-
-      {/* Crisp glacier-white upper chest color-block panel */}
-      <mesh
-        position={[0, 0.142, 0.004]}
-        scale={[1, 1, 0.84]}
-        castShadow
-        receiveShadow
-      >
-        <cylinderGeometry args={[0.172, 0.186, 0.145, 24]} />
-        <meshPhysicalMaterial
-          color={glacierWhiteYoke}
-          roughness={0.82}
-          metalness={0.02}
-          sheen={0.32}
-          sheenRoughness={0.7}
-        />
-      </mesh>
-
-      {/* Sculpted glacier-white upper shoulder yoke */}
-      <mesh
-        geometry={UNIT_SPHERE}
-        position={[0, 0.205, 0.004]}
-        scale={[0.218, 0.118, 0.158]}
-        castShadow
-      >
-        <meshPhysicalMaterial
-          color={glacierWhiteYoke}
-          roughness={0.82}
-          metalness={0.02}
-          sheen={0.32}
-          sheenRoughness={0.7}
-        />
-      </mesh>
-
-      {/* Dark matte high storm collar seated flush against the neck gaiter */}
-      <mesh position={[0, 0.278, 0.004]} castShadow>
-        <cylinderGeometry args={[0.112, 0.136, 0.078, 22]} />
-        <meshPhysicalMaterial
-          color={darkCollarColor}
-          roughness={0.88}
-          metalness={0.03}
           sheen={0.22}
         />
       </mesh>
-
-      {/* Clean matte waterproof front zipper placket */}
-      <mesh geometry={UNIT_BOX} position={[0, -0.02, 0.172]} scale={[0.009, 0.46, 0.008]}>
-        <meshStandardMaterial color={zipperColor} roughness={0.62} metalness={0.06} />
-      </mesh>
-
-      {/* Minimalist taped chest zip accent */}
-      <mesh geometry={UNIT_BOX} position={[0.074, 0.135, 0.156]} scale={[0.052, 0.011, 0.009]}>
-        <meshStandardMaterial color={navyLowerColor} roughness={0.68} />
-      </mesh>
-    </group>
-  );
-}
-
-/**
- * Matte charcoal technical snow-pants hip/pelvis connector parented to Hips bone
- * seamlessly joining the navy jacket snow-skirt to the articulated thigh pant-legs.
- */
-function AlpineSnowPantsPelvis({
-  isErrorDemo,
-}: {
-  isErrorDemo: boolean;
-}) {
-  const pantsColor = isErrorDemo ? '#7f1d1d' : '#232b36';
-
-  return (
-    <group name="alpine-snow-pants-pelvis" position={[0, -0.5, 0]} scale={100}>
-      <mesh position={[0, 0.02, 0]} scale={[1, 1, 0.84]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.19, 0.194, 0.28, 22]} />
-        <meshPhysicalMaterial
-          color={pantsColor}
-          roughness={0.88}
-          metalness={0.03}
-          sheen={0.26}
-          sheenRoughness={0.78}
-        />
-      </mesh>
+      {/* Contoured lower-face chin/jaw fleece shield meeting the goggle lower rim */}
       <mesh
         geometry={UNIT_SPHERE}
-        position={[0, -0.075, 0]}
-        scale={[0.184, 0.115, 0.148]}
+        position={[0, 0.072, 0.024]}
+        scale={[0.088, 0.068, 0.086]}
         castShadow
       >
         <meshPhysicalMaterial
-          color={pantsColor}
+          color={gaiterColor}
           roughness={0.88}
-          metalness={0.03}
-          sheen={0.26}
-          sheenRoughness={0.78}
+          metalness={0.02}
+          sheen={0.2}
         />
       </mesh>
     </group>
@@ -927,8 +1098,8 @@ function RiggedXbotHumanoid({
   const xraySegRefs = useRef<(THREE.Mesh | null)[]>([]);
   const xrayJointRefs = useRef<(THREE.Mesh | null)[]>([]);
 
-  // Clone the skinned hierarchy per rig instance so standard & ghost riders never share bones
-  const { clonedScene, bones, armatureScale } = useMemo(() => {
+  // Clone the skinned hierarchy per rig instance & sculpt continuous single-piece garment geometry
+  const { clonedScene, bones, armatureScale, garmentRecords } = useMemo(() => {
     const cloned = cloneSkinnedScene(gltf.scene);
     const armature = cloned.getObjectByName('Armature');
     const scale = armature ? armature.scale.y : 0.01;
@@ -958,61 +1129,81 @@ function RiggedXbotHumanoid({
       rightHand: findBone(cloned, 'RightHand'),
     };
 
-    return { clonedScene: cloned, bones: rigBones, armatureScale: scale };
+    const records: GarmentMeshRecord[] = [];
+    cloned.traverse((obj) => {
+      if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
+        const skinned = obj as THREE.SkinnedMesh;
+        const record = sculptContinuousGarmentGeometry(skinned);
+        paintGarmentVertexColors(record, false);
+        records.push(record);
+      }
+    });
+
+    return {
+      clonedScene: cloned,
+      bones: rigBones,
+      armatureScale: scale,
+      garmentRecords: records,
+    };
   }, [gltf.scene]);
 
-  // Dispose cloned Skeleton.boneTexture GPU resources cleanly on unmount
+  // Dispose cloned Skeleton.boneTexture and sculpted BufferGeometry GPU resources cleanly on unmount
   useEffect(() => {
     return () => {
-      clonedScene.traverse((obj) => {
-        if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
-          (obj as THREE.SkinnedMesh).skeleton?.dispose();
-        }
-      });
+      for (const rec of garmentRecords) {
+        rec.mesh.geometry.dispose();
+        rec.mesh.skeleton?.dispose();
+      }
     };
-  }, [clonedScene]);
+  }, [garmentRecords]);
 
-  // Allocate & dispose PBR materials inside useEffect for React <StrictMode> safety
+  // Repaint vertex color blocking when isErrorDemo toggles (instant, zero geometry re-clone)
+  useEffect(() => {
+    for (const rec of garmentRecords) {
+      paintGarmentVertexColors(rec, isErrorDemo);
+    }
+    invalidate();
+  }, [garmentRecords, isErrorDemo, invalidate]);
+
+  // Allocate & dispose continuous single-piece PBR fabric materials inside useEffect for StrictMode safety
   useEffect(() => {
     const isTranslucent = ghostMode || xray;
     const castShadows = !isTranslucent;
+    const fabricMaps = !isTranslucent ? getRipstopFabricMaps() : null;
 
-    const surfaceMat = new THREE.MeshPhysicalMaterial({
-      color: ghostMode ? '#9f1239' : isErrorDemo ? '#9f1239' : '#1e293b',
-      roughness: ghostMode ? 0.52 : xray ? 0.28 : 0.85,
-      metalness: ghostMode ? 0.05 : xray ? 0.06 : 0.04,
-      sheen: isTranslucent ? 0 : 0.35,
+    const garmentMat = new THREE.MeshPhysicalMaterial({
+      color: ghostMode ? '#be123c' : xray ? '#94a3b8' : '#ffffff',
+      vertexColors: !isTranslucent,
+      bumpMap: fabricMaps?.bumpMap ?? null,
+      bumpScale: 0.0045,
+      roughnessMap: fabricMaps?.roughnessMap ?? null,
+      roughness: ghostMode ? 0.5 : xray ? 0.26 : 0.85,
+      metalness: ghostMode ? 0.04 : xray ? 0.06 : 0.02,
+      sheen: isTranslucent ? 0 : 0.28,
       sheenRoughness: 0.72,
-      sheenColor: new THREE.Color(isErrorDemo ? '#fda4af' : '#94a3b8'),
+      sheenColor: new THREE.Color(isErrorDemo ? '#fda4af' : '#cbd5e1'),
       clearcoat: 0,
       emissive: new THREE.Color(ghostMode ? '#881337' : '#000000'),
-      emissiveIntensity: ghostMode ? 0.1 : 0,
+      emissiveIntensity: ghostMode ? 0.12 : 0,
       transparent: isTranslucent,
-      opacity: ghostMode ? 0.56 : xray ? 0.24 : 1,
-      // Keep depthWrite enabled on unified outer silhouette so back-faces / internal overlaps never create double-alpha seams
-      depthWrite: true,
+      opacity: ghostMode ? 0.52 : xray ? 0.24 : 1,
+      depthWrite: ghostMode ? true : !xray,
     });
 
-    clonedScene.traverse((obj) => {
-      if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
-        const mesh = obj as THREE.SkinnedMesh;
-        const isJointMesh = mesh.name.includes('Joints');
-        // In opaque mode, sculpted outerwear shells cover the body so hide Beta_Joints;
-        // in translucent Ghost/X-Ray modes, keep Beta_Joints visible with depthWrite: true
-        // so the waist/neck/joints form a continuous silhouette without hollow gaps or double-alpha seams.
-        mesh.visible = isTranslucent ? true : !isJointMesh;
-        mesh.material = surfaceMat;
-        mesh.castShadow = castShadows && !isJointMesh;
-        mesh.receiveShadow = castShadows && !isJointMesh;
-        mesh.frustumCulled = false;
-      }
-    });
+    for (const rec of garmentRecords) {
+      const mesh = rec.mesh;
+      mesh.visible = true;
+      mesh.material = garmentMat;
+      mesh.castShadow = castShadows;
+      mesh.receiveShadow = castShadows;
+      mesh.frustumCulled = false;
+    }
     invalidate();
 
     return () => {
-      surfaceMat.dispose();
+      garmentMat.dispose();
     };
-  }, [clonedScene, ghostMode, xray, isErrorDemo, invalidate]);
+  }, [garmentRecords, ghostMode, xray, isErrorDemo, invalidate]);
 
   // Pre-compute hand forward directions from child finger bones for mitten alignment
   const { leftHandDir, rightHandDir } = useMemo(() => {
@@ -1090,7 +1281,7 @@ function RiggedXbotHumanoid({
     if (rightToeBase) rightToeBase.scale.setScalar(0.5);
 
     // Hide splayed 5-finger robot hands inside SnowboardMitten in normal clad mode
-    const fingerScale = !xray && !ghostMode ? 0.01 : 1;
+    const fingerScale = !xray && !ghostMode ? 0.001 : 1;
     if (leftHand) {
       for (const child of leftHand.children) {
         if ((child as THREE.Bone).isBone) child.scale.setScalar(fingerScale);
@@ -1193,17 +1384,18 @@ function RiggedXbotHumanoid({
       });
     }
 
-    // 5. Retarget balancing arms with relaxed, natural athletic snowboarding bend (avoiding stiff T/A-pose)
+    // 5. Retarget balancing arms with natural ~25-35° athletic snowboarding elbow bend
+    // Forearms angled gently forward/downward in relaxed balance over nose (+X) and tail (-X)
     if (rightArm && rightForeArm) {
       const relaxedRightElbow: Vec3 = {
-        x: pose.rightElbow.x - 0.04,
-        y: pose.rightElbow.y - 0.08,
-        z: pose.rightElbow.z + 0.02,
+        x: pose.rightElbow.x - 0.02,
+        y: pose.rightElbow.y - 0.085,
+        z: pose.rightElbow.z + 0.045,
       };
       const relaxedRightHand: Vec3 = {
-        x: pose.rightHand.x - 0.09,
-        y: pose.rightHand.y - 0.12,
-        z: pose.rightHand.z - 0.08,
+        x: pose.rightHand.x - 0.085,
+        y: pose.rightHand.y - 0.095,
+        z: pose.rightHand.z - 0.145,
       };
       solveArmChain({
         arm: rightArm,
@@ -1217,14 +1409,14 @@ function RiggedXbotHumanoid({
     }
     if (leftArm && leftForeArm) {
       const relaxedLeftElbow: Vec3 = {
-        x: pose.leftElbow.x + 0.04,
-        y: pose.leftElbow.y - 0.08,
-        z: pose.leftElbow.z + 0.02,
+        x: pose.leftElbow.x + 0.02,
+        y: pose.leftElbow.y - 0.085,
+        z: pose.leftElbow.z + 0.045,
       };
       const relaxedLeftHand: Vec3 = {
-        x: pose.leftHand.x + 0.09,
-        y: pose.leftHand.y - 0.12,
-        z: pose.leftHand.z - 0.08,
+        x: pose.leftHand.x + 0.085,
+        y: pose.leftHand.y - 0.095,
+        z: pose.leftHand.z - 0.145,
       };
       solveArmChain({
         arm: leftArm,
@@ -1314,146 +1506,28 @@ function RiggedXbotHumanoid({
     invalidate();
   }, [bones, clonedScene, armatureScale, pose, xray, ghostMode, invalidate]);
 
-  const showCladOuterwear = !xray && !ghostMode;
-  const jacketSleeveColor = isErrorDemo ? '#9f1239' : '#16263d';
-  const shoulderCapColor = isErrorDemo ? '#fda4af' : '#f1f5f9';
-  const pantsColor = isErrorDemo ? '#7f1d1d' : '#232b36';
+  const showCladAccessories = !xray && !ghostMode;
 
   return (
     <>
       <group name="xbot-rig-root" rotation={[0, Math.PI, 0]}>
+        {/* Continuous sculpted single-piece SkinnedMesh snowboarder garment */}
         <primitive object={clonedScene} />
 
-        {/* Full cohesive clad-snowboarder outerwear in normal mode (omitted in X-Ray/Ghost to avoid double-alpha seams) */}
-        {showCladOuterwear && bones.hips &&
-          createPortal(<AlpineSnowPantsPelvis isErrorDemo={isErrorDemo} />, bones.hips)}
-        {showCladOuterwear && bones.spine1 &&
-          createPortal(<AlpineSkiJacketShell isErrorDemo={isErrorDemo} />, bones.spine1)}
-        {showCladOuterwear && bones.neck &&
+        {/* Fitted storm neck gaiter & lower-face balaclava contour meeting the goggles */}
+        {showCladAccessories && bones.neck &&
           createPortal(<AlpineNeckGaiter isErrorDemo={isErrorDemo} />, bones.neck)}
 
-        {/* Articulated deep matte navy jacket sleeves with glacier-white shoulder caps */}
-        {showCladOuterwear && bones.rightArm && bones.rightForeArm &&
-          createPortal(
-            <BoneCladTube
-              childPos={bones.rightForeArm.position}
-              radiusStart={7.5}
-              radiusEnd={6.3}
-              extendStart={3.0}
-              extendEnd={3.2}
-              capStart={7.4}
-              capStartColor={shoulderCapColor}
-              capEnd={6.3}
-              color={jacketSleeveColor}
-            />,
-            bones.rightArm,
-          )}
-        {showCladOuterwear && bones.rightForeArm && bones.rightHand &&
-          createPortal(
-            <BoneCladTube
-              childPos={bones.rightHand.position}
-              radiusStart={6.3}
-              radiusEnd={5.5}
-              extendStart={2.8}
-              extendEnd={3.2}
-              capEnd={5.4}
-              color={jacketSleeveColor}
-            />,
-            bones.rightForeArm,
-          )}
-        {showCladOuterwear && bones.leftArm && bones.leftForeArm &&
-          createPortal(
-            <BoneCladTube
-              childPos={bones.leftForeArm.position}
-              radiusStart={7.5}
-              radiusEnd={6.3}
-              extendStart={3.0}
-              extendEnd={3.2}
-              capStart={7.4}
-              capStartColor={shoulderCapColor}
-              capEnd={6.3}
-              color={jacketSleeveColor}
-            />,
-            bones.leftArm,
-          )}
-        {showCladOuterwear && bones.leftForeArm && bones.leftHand &&
-          createPortal(
-            <BoneCladTube
-              childPos={bones.leftHand.position}
-              radiusStart={6.4}
-              radiusEnd={5.6}
-              extendStart={2.8}
-              extendEnd={3.2}
-              capEnd={5.5}
-              color={jacketSleeveColor}
-            />,
-            bones.leftForeArm,
-          )}
-
-        {/* Sculpted insulated snowboard mittens over hands */}
-        {showCladOuterwear && bones.rightHand &&
+        {/* Sculpted insulated snowboard mittens over hands (finger bones scaled to 0.001) */}
+        {showCladAccessories && bones.rightHand &&
           createPortal(
             <SnowboardMitten handDir={rightHandDir} isErrorDemo={isErrorDemo} />,
             bones.rightHand,
           )}
-        {showCladOuterwear && bones.leftHand &&
+        {showCladAccessories && bones.leftHand &&
           createPortal(
             <SnowboardMitten handDir={leftHandDir} isErrorDemo={isErrorDemo} />,
             bones.leftHand,
-          )}
-
-        {/* Relaxed matte charcoal snow pants covering thighs, knees & shins down over boot cuffs */}
-        {showCladOuterwear && bones.rightUpLeg && bones.rightLeg &&
-          createPortal(
-            <BoneCladTube
-              childPos={bones.rightLeg.position}
-              radiusStart={11.8}
-              radiusEnd={9.6}
-              extendStart={5.0}
-              extendEnd={4.2}
-              capStart={11.4}
-              capEnd={9.6}
-              color={pantsColor}
-            />,
-            bones.rightUpLeg,
-          )}
-        {showCladOuterwear && bones.rightLeg && bones.rightFoot &&
-          createPortal(
-            <BoneCladTube
-              childPos={bones.rightFoot.position}
-              radiusStart={9.5}
-              radiusEnd={10.0}
-              extendStart={3.8}
-              extendEnd={5.8}
-              color={pantsColor}
-            />,
-            bones.rightLeg,
-          )}
-        {showCladOuterwear && bones.leftUpLeg && bones.leftLeg &&
-          createPortal(
-            <BoneCladTube
-              childPos={bones.leftLeg.position}
-              radiusStart={11.8}
-              radiusEnd={9.6}
-              extendStart={5.0}
-              extendEnd={4.2}
-              capStart={11.4}
-              capEnd={9.6}
-              color={pantsColor}
-            />,
-            bones.leftUpLeg,
-          )}
-        {showCladOuterwear && bones.leftLeg && bones.leftFoot &&
-          createPortal(
-            <BoneCladTube
-              childPos={bones.leftFoot.position}
-              radiusStart={9.5}
-              radiusEnd={10.0}
-              extendStart={3.8}
-              extendEnd={5.8}
-              color={pantsColor}
-            />,
-            bones.leftLeg,
           )}
 
         {/* Sculpted helmet & curved ski goggles (clean single shell in X-Ray/Ghost) */}
@@ -1464,42 +1538,46 @@ function RiggedXbotHumanoid({
           )}
       </group>
 
-      {/* Restrained Amber COM Sphere + Vertical Plumb Line (cleanly visible in both normal & X-Ray modes) */}
+      {/* Refined Glowing Amber COM 3D Orb + Fine Plumb Line */}
       {!ghostMode && (
         <group name="biomech-com-indicator">
-          {/* Glowing amber COM sphere */}
+          {/* Refined 3D shaded glowing amber telemetry orb (radius 0.020) */}
           <mesh
             geometry={UNIT_SPHERE}
             position={[pose.com.x, pose.com.y, pose.com.z]}
-            scale={[0.048, 0.048, 0.048]}
+            scale={[0.020, 0.020, 0.020]}
             renderOrder={10}
           >
-            <meshBasicMaterial
-              color="#f59e0b"
+            <meshStandardMaterial
+              color="#fbbf24"
+              emissive="#f59e0b"
+              emissiveIntensity={xray ? 1.15 : 0.8}
+              roughness={0.22}
+              metalness={0.05}
               transparent
-              opacity={xray ? 0.96 : 0.88}
+              opacity={xray ? 0.96 : 0.72}
               depthTest={xray}
               toneMapped={false}
             />
           </mesh>
-          {/* Subtle translucent outer halo around COM sphere */}
+          {/* Soft subtle outer amber glow halo (radius 0.036) */}
           <mesh
             geometry={UNIT_SPHERE}
             position={[pose.com.x, pose.com.y, pose.com.z]}
-            scale={[0.072, 0.072, 0.072]}
+            scale={[0.036, 0.036, 0.036]}
             renderOrder={9}
           >
             <meshBasicMaterial
               color="#fbbf24"
               transparent
-              opacity={0.22}
+              opacity={0.18}
               depthWrite={false}
               depthTest={xray}
               toneMapped={false}
             />
           </mesh>
-          {/* Crisp vertical amber plumb line dropping to board/snow plane */}
-          <XRayBone start={pose.com} end={pose.comGroundProjection} radius={0.0075} color="#f59e0b" />
+          {/* Fine, crisp vertical amber plumb line dropping straight to board/snow plane */}
+          <XRayBone start={pose.com} end={pose.comGroundProjection} radius={0.004} color="#f59e0b" />
         </group>
       )}
 

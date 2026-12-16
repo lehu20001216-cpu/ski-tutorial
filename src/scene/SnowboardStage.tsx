@@ -294,7 +294,7 @@ function getComGlowTexture(): THREE.CanvasTexture | null {
 }
 
 /**
- * Clean glowing amber COM snow projection ellipse in slope-local coordinates
+ * Clean glowing amber COM snow projection concentric rings in slope-local coordinates
  * so it sits flush on the snow even during steep carving edge angles.
  */
 function ComSnowProjectionEllipse({
@@ -308,27 +308,39 @@ function ComSnowProjectionEllipse({
   const projectedZ = com.z * Math.cos(edgeRollRad) + com.y * Math.sin(edgeRollRad);
 
   return (
-    <group position={[com.x, 0.012, projectedZ]} scale={[1.22, 1, 0.92]}>
-      {/* Soft radial glowing amber projection disc */}
+    <group position={[com.x, 0.012, projectedZ]} scale={[1.15, 1, 0.92]}>
+      {/* Soft radial glowing amber aura */}
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.145, 32]} />
+        <circleGeometry args={[0.125, 36]} />
         <meshBasicMaterial
           map={glowMap}
           color="#fbbf24"
           transparent
-          opacity={0.9}
+          opacity={0.62}
           depthWrite={false}
           toneMapped={false}
         />
       </mesh>
-      {/* Crisp inner amber precision ring */}
+      {/* Crisp inner concentric amber ring */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0015, 0]}>
-        <ringGeometry args={[0.056, 0.072, 32]} />
+        <ringGeometry args={[0.042, 0.052, 36]} />
         <meshBasicMaterial
           color="#f59e0b"
           transparent
-          opacity={0.92}
+          opacity={0.94}
           side={THREE.DoubleSide}
+          toneMapped={false}
+        />
+      </mesh>
+      {/* Crisp outer concentric amber ring */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0012, 0]}>
+        <ringGeometry args={[0.082, 0.09, 36]} />
+        <meshBasicMaterial
+          color="#fbbf24"
+          transparent
+          opacity={0.58}
+          side={THREE.DoubleSide}
+          depthWrite={false}
           toneMapped={false}
         />
       </mesh>
@@ -402,10 +414,43 @@ function EdgeAngleIndicator({
   );
 }
 
+let cachedTrajectoryGradientTex: THREE.CanvasTexture | null = null;
+
 /**
- * Crisp translucent cyan trajectory arrow ribbon lying flat on the snow ahead of the Goofy nose (+X).
- * Curves smoothly along the predicted turn radius (+Z heelside-right, -Z toeside-left, straight +X flat)
- * with a sleek flat arrowhead chevron and zero stray floating brackets.
+ * Generates an offline 1D luminous cyan alpha-gradient texture along U (0 = board nose, 1 = glowing tip)
+ * so the trajectory ribbon fades smoothly from subtle translucent cyan to a bright luminous arrowhead.
+ */
+function getTrajectoryGradientTexture(): THREE.CanvasTexture | null {
+  if (cachedTrajectoryGradientTex) return cachedTrajectoryGradientTex;
+  if (typeof document === 'undefined') return null;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 32;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const grad = ctx.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0.0, 'rgba(34, 211, 238, 0.14)');
+  grad.addColorStop(0.28, 'rgba(34, 211, 238, 0.48)');
+  grad.addColorStop(0.75, 'rgba(103, 232, 249, 0.78)');
+  grad.addColorStop(1.0, 'rgba(165, 243, 252, 0.94)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 32);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  cachedTrajectoryGradientTex = tex;
+  return tex;
+}
+
+/**
+ * Smooth, luminous tapered cyan trajectory ribbon lying flush on the snow ahead of the Goofy nose (+X).
+ * Curves gracefully along the predicted turn radius (+Z heelside-right, -Z toeside-left, straight +X flat)
+ * with a subtle translucent fade from board nose to a sleek notched arrowhead chevron.
  */
 function TranslucentCyanTrajectoryArrow({
   turnRadiusM,
@@ -414,12 +459,14 @@ function TranslucentCyanTrajectoryArrow({
   turnRadiusM: number | null;
   turnDirection: BiomechSimulationResult['turnDirection'];
 }) {
+  const gradientTex = useMemo(() => getTrajectoryGradientTexture(), []);
+
   const { ribbonGeometry, outlinePoints } = useMemo(() => {
-    const startX = 0.86;
-    const arcLen = 1.08;
-    const steps = 22;
-    const halfWidthBase = 0.048;
-    const halfWidthTip = 0.034;
+    const startX = 0.82;
+    const arcLen = 0.92;
+    const steps = 36;
+    const halfWidthBase = 0.044;
+    const halfWidthTip = 0.026;
 
     const spine: { x: number; z: number; tx: number; tz: number }[] = [];
     if (!turnRadiusM || turnDirection === 'straight') {
@@ -442,18 +489,20 @@ function TranslucentCyanTrajectoryArrow({
     }
 
     const positions: number[] = [];
+    const uvs: number[] = [];
     const indices: number[] = [];
     const y = 0.016;
 
     for (let i = 0; i < spine.length; i++) {
       const t = i / (spine.length - 1);
       const { x, z, tx, tz } = spine[i];
-      // Normal perpendicular to tangent in XZ plane
       const nx = -tz;
       const nz = tx;
       const hw = halfWidthBase * (1 - t) + halfWidthTip * t;
       positions.push(x + nx * hw, y, z + nz * hw);
       positions.push(x - nx * hw, y, z - nz * hw);
+      uvs.push(t * 0.85, 0);
+      uvs.push(t * 0.85, 1);
 
       if (i < spine.length - 1) {
         const base = i * 2;
@@ -462,30 +511,39 @@ function TranslucentCyanTrajectoryArrow({
       }
     }
 
-    // Add sleek flat triangular arrowhead at the end of the ribbon
+    // Sleek notched arrowhead chevron at the tip of the ribbon
     const end = spine[spine.length - 1];
     const headBaseIdx = positions.length / 3;
     const nx = -end.tz;
     const nz = end.tx;
-    const headHalfW = 0.135;
-    const headLen = 0.28;
-    const headBack = 0.04;
+    const headHalfW = 0.118;
+    const headLen = 0.24;
+    const wingBack = 0.055;
 
+    // 0: center notch, 1: left wing, 2: right wing, 3: tip
+    positions.push(end.x, y, end.z);
+    uvs.push(0.88, 0.5);
     positions.push(
-      end.x - end.tx * headBack + nx * headHalfW,
+      end.x - end.tx * wingBack + nx * headHalfW,
       y,
-      end.z - end.tz * headBack + nz * headHalfW,
+      end.z - end.tz * wingBack + nz * headHalfW,
     );
+    uvs.push(0.92, 0);
     positions.push(
-      end.x - end.tx * headBack - nx * headHalfW,
+      end.x - end.tx * wingBack - nx * headHalfW,
       y,
-      end.z - end.tz * headBack - nz * headHalfW,
+      end.z - end.tz * wingBack - nz * headHalfW,
     );
+    uvs.push(0.92, 1);
     positions.push(end.x + end.tx * headLen, y, end.z + end.tz * headLen);
-    indices.push(headBaseIdx, headBaseIdx + 1, headBaseIdx + 2);
+    uvs.push(1.0, 0.5);
+
+    indices.push(headBaseIdx, headBaseIdx + 1, headBaseIdx + 3);
+    indices.push(headBaseIdx, headBaseIdx + 3, headBaseIdx + 2);
 
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geom.setIndex(indices);
     geom.computeVertexNormals();
 
@@ -503,9 +561,10 @@ function TranslucentCyanTrajectoryArrow({
     <group name="cyan-trajectory-arrow">
       <mesh geometry={ribbonGeometry} renderOrder={4}>
         <meshBasicMaterial
-          color="#22d3ee"
+          map={gradientTex}
+          color="#ffffff"
           transparent
-          opacity={0.56}
+          opacity={0.92}
           side={THREE.DoubleSide}
           depthWrite={false}
           toneMapped={false}
@@ -513,10 +572,10 @@ function TranslucentCyanTrajectoryArrow({
       </mesh>
       <Line
         points={outlinePoints}
-        color="#67e8f9"
-        lineWidth={1.8}
+        color="#a5f3fc"
+        lineWidth={1.6}
         transparent
-        opacity={0.85}
+        opacity={0.78}
         toneMapped={false}
       />
     </group>
@@ -663,17 +722,17 @@ function SnowboardStageInner({
           <group rotation={[0, 0, -slopePitchRad]}>
             <AlpineSlopeTerrain />
 
-            {/* Cool glacial-blue grounded contact shadow beneath the snowboard & rider */}
+            {/* Subtle cool-blue contact shadow directly beneath the board complementing sharp directional sun shadow */}
             <ContactShadows
-              position={[0, 0.002, 0]}
-              opacity={0.34}
+              position={[0, 0.0025, 0]}
+              opacity={0.28}
               scale={isSideBySide ? 6.4 : 3.4}
-              blur={2.4}
+              blur={2.1}
               near={0.025}
               far={2.2}
               resolution={256}
               frames={Infinity}
-              color="#3b6ea5"
+              color="#2d5a8e"
             />
 
             {/* Standard Reference Rider — kept stably mounted across sideBySide toggles */}
