@@ -100,6 +100,7 @@ export function TransferPanel() {
     setPreviewErrorParams(card.redLine.errorParams);
     setCompareMode('sideBySide');
     setActiveModule('lesson3d');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (

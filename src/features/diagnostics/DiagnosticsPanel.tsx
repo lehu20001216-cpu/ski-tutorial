@@ -48,6 +48,7 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
   const selectedSkillId = useAppStore((s) => s.selectedSkillId);
   const setActiveModule = useAppStore((s) => s.setActiveModule);
   const compareMode = useAppStore((s) => s.compareMode);
+  const setParams = useAppStore((s) => s.setParams);
   const setPreviewErrorParams = useAppStore((s) => s.setPreviewErrorParams);
   const setCompareMode = useAppStore((s) => s.setCompareMode);
   const resetParamsToSkill = useAppStore((s) => s.resetParamsToSkill);
@@ -66,8 +67,8 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
   };
 
   const reproduceFaultIn3D = (fault: FaultDefinition) => {
-    setPreviewErrorParams(fault.exampleErrorParams);
-    setCompareMode('sideBySide');
+    setParams(fault.exampleErrorParams);
+    setCompareMode('standard');
   };
 
   const showCorrectPose = () => {
@@ -152,7 +153,7 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
           <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-900/75 px-3 py-2 text-xs">
             <span className="text-slate-300">
               {compareMode === 'sideBySide'
-                ? '已开启并排对照（左：标准 · 右：玫红错误幽灵）'
+                ? '已开启并排对照（标准滑手 vs 玫红错误幽灵）'
                 : '开启同屏并排对照，直观对比正确与错误姿态'}
             </span>
             <button
