@@ -1,12 +1,12 @@
-export type Stance = 'goofy'; // Phase 1: Goofy (right foot forward)
-
 export type AppModuleId = 'curriculum' | 'lesson3d' | 'biomechLab' | 'diagnostics' | 'transfer';
 
 export type CasiStageId = 'basics' | 'sliding' | 'control' | 'turning' | 'flow';
 
-export type SkillMasteryLevel = 'locked' | 'cognitive' | 'practicing' | 'proficient' | 'mastered';
+export type SkillBookmarkStatus = 'unseen' | 'studied' | 'focus';
 
-export type RetentionStatus = 'fresh' | 'fading' | 'needs-refresh' | 'untested';
+export type CompareMode = 'standard' | 'error' | 'sideBySide';
+
+export type PlaybackSpeed = 0.25 | 0.5 | 1;
 
 export interface Vec3 {
   x: number;
@@ -52,11 +52,32 @@ export interface SkeletonPose {
   chest: Vec3;
   rightShoulder: Vec3;
   leftShoulder: Vec3;
+  /** Balancing arms reacting to lateral COM and upper-body counter-rotation */
+  rightElbow: Vec3;
+  rightHand: Vec3;
+  leftElbow: Vec3;
+  leftHand: Vec3;
   head: Vec3;
+  /** Vision / gaze lead target in board-local frame */
+  gazeTarget: Vec3;
   /** Center of Mass in board-local frame */
   com: Vec3;
   /** Vertical projection of COM onto the board plane (y = 0) */
   comGroundProjection: Vec3;
+}
+
+export interface QuadrantPressure {
+  frontToe: number;
+  frontHeel: number;
+  rearToe: number;
+  rearHeel: number;
+}
+
+export interface ComEccentricity {
+  /** Normalized fore/aft COM offset [-1 (tail/left) .. +1 (nose/right)] */
+  foreAftRatio: number;
+  /** Normalized lateral COM offset [-1 (toe/-Z) .. +1 (heel/+Z)] */
+  lateralRatio: number;
 }
 
 export type ActiveEdge = 'heel' | 'toe' | 'flat';
@@ -68,6 +89,10 @@ export interface BiomechSimulationResult {
   frontFootPressurePct: number;
   /** Percentage of weight on rear (left) foot [0..100] */
   rearFootPressurePct: number;
+  /** 4-quadrant pressure distribution summing strictly to 100 */
+  quadrantPressure: QuadrantPressure;
+  /** Normalized COM eccentricity relative to board center */
+  comEccentricity: ComEccentricity;
   /** Edge grip quality [0..100] */
   edgeGripScore: number;
   /** Posture alignment & balance score [0..100] */
@@ -87,6 +112,13 @@ export interface SkillKeyframe {
   label: string;
   cue: string;
   params: BiomechControlParams;
+}
+
+export interface InterpolatedKeyframeResult {
+  params: BiomechControlParams;
+  phaseLabel: string;
+  cue: string;
+  activeKeyframeIndex: number;
 }
 
 export interface SkillNode {
@@ -113,6 +145,14 @@ export interface SkillNode {
   relatedFaultIds: string[];
 }
 
+export interface StageBookmarkStats {
+  stage: CasiStageId;
+  stageLabel: string;
+  total: number;
+  studiedCount: number;
+  focusCount: number;
+}
+
 export type FaultSeverity = 'low' | 'medium' | 'high';
 
 export interface FaultDefinition {
@@ -128,30 +168,50 @@ export interface FaultDefinition {
   rootCause: string;
   /** Actionable on-snow corrective drill */
   correctiveDrill: string;
+  /** Representative biomechanical error pose for 3D reproduction */
+  exampleErrorParams: BiomechControlParams;
+  /** Matching on-snow symptom tags for reverse lookup */
+  symptomTags: string[];
   /** Pure predicate checking whether current params trigger this fault */
   detect: (params: BiomechControlParams, sim: BiomechSimulationResult) => boolean;
 }
 
-export interface OnSnowSessionLog {
+export interface SymptomOption {
   id: string;
-  skillId: string;
-  /** ISO date string e.g. 2026-12-16 */
-  dateIso: string;
-  slopeType: 'flat' | 'green-gentle' | 'green-standard' | 'blue';
-  snowCondition: 'groomed' | 'icy' | 'slush' | 'powder';
-  /** Self-reported success rate [0..100] */
-  successRatePct: number;
-  caughtEdgeCount: number;
-  observedFaultIds: string[];
-  notes: string;
+  labelZh: string;
+  descriptionZh: string;
+  faultIds: string[];
 }
 
-export interface SkillTransferSummary {
+export interface SymptomMatchResult {
+  fault: FaultDefinition;
+  matchedSymptomIds: string[];
+  matchedSymptomLabels: string[];
+  score: number;
+}
+
+export interface PocketFieldAidRedLine {
+  faultId: string;
+  titleZh: string;
+  titleEn: string;
+  kpWarningZh: string;
+  krRiskZh: string;
+  correctiveDrillZh: string;
+  errorParams: BiomechControlParams;
+}
+
+export interface PocketFieldAid {
   skillId: string;
-  mastery: SkillMasteryLevel;
-  retention: RetentionStatus;
-  sessionCount: number;
-  latestSuccessRatePct: number | null;
-  daysSinceLastPractice: number | null;
-  nextActionZh: string;
+  stageLabel: string;
+  titleZh: string;
+  titleEn: string;
+  recommendedSlopeDeg: [number, number];
+  /** 1. Core External-Focus Mantra */
+  mantraZh: string;
+  /** 2. 3 Actionable On-Snow Cues derived from keyframes & biomechanics */
+  actionableCues: [string, string, string];
+  /** 3. 1 Catch-Edge Red Line derived from the skill's primary associated fault */
+  redLine: PocketFieldAidRedLine;
+  /** Observable KR target for self-check on snow */
+  krGoalZh: string;
 }

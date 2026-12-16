@@ -1,542 +1,706 @@
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   AlertTriangle,
+  Bone,
   BookOpen,
-  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Columns2,
   Eye,
   Mountain,
-  RotateCcw,
+  PanelRightClose,
+  PanelRightOpen,
   Sliders,
+  X,
 } from 'lucide-react';
-import { CASI_GOOFY_SKILL_TREE } from '@/domain/casiGoofyCurriculum';
+import { evaluateBiomechanics } from '@/domain/biomechanicsEngine';
+import { getSkillById } from '@/domain/casiGoofyCurriculum';
 import { diagnoseFaults } from '@/domain/faultCatalog';
-import { evaluateSkillTransfer } from '@/domain/transferEvaluation';
-import type { AppModuleId, BiomechControlParams } from '@/domain/types';
-import { SnowboardStage } from '@/scene/SnowboardStage';
-import { type CameraPreset, selectActiveSimulation, useAppStore } from '@/state/useAppStore';
+import type { AppModuleId } from '@/domain/types';
+import { BiomechLabPanel } from '@/features/biomechLab/BiomechLabPanel';
+import { CurriculumPanel } from '@/features/curriculum/CurriculumPanel';
+import { DiagnosticsPanel } from '@/features/diagnostics/DiagnosticsPanel';
+import { Lesson3DPanel } from '@/features/lesson3d/Lesson3DPanel';
+import { TransferPanel } from '@/features/transfer/TransferPanel';
+import {
+  type CameraPreset,
+  computeSynchronizedErrorParams,
+  useAppStore,
+} from '@/state/useAppStore';
 
-const NAV_MODULES: { id: AppModuleId; label: string; icon: typeof BookOpen }[] = [
-  { id: 'curriculum', label: '1. CASI 技能树', icon: BookOpen },
-  { id: 'lesson3d', label: '2. 3D 动作示教', icon: Eye },
-  { id: 'biomechLab', label: '3. 生物力学实验室', icon: Sliders },
-  { id: 'diagnostics', label: '4. 动作分析与纠错', icon: AlertTriangle },
-  { id: 'transfer', label: '5. 雪场技能迁移', icon: Mountain },
+const SnowboardStage = lazy(() => import('@/scene/SnowboardStage'));
+
+const NAV_MODULES: {
+  id: AppModuleId;
+  label: string;
+  shortLabel: string;
+  icon: typeof BookOpen;
+}[] = [
+  { id: 'curriculum', label: '1. 课程', shortLabel: '课程', icon: BookOpen },
+  { id: 'lesson3d', label: '2. 3D示教', shortLabel: '3D示教', icon: Eye },
+  { id: 'biomechLab', label: '3. 实验室', shortLabel: '实验室', icon: Sliders },
+  { id: 'diagnostics', label: '4. 诊断', shortLabel: '诊断', icon: AlertTriangle },
+  { id: 'transfer', label: '5. 雪场口袋卡', shortLabel: '口袋卡', icon: Mountain },
 ];
 
 const CAMERA_OPTIONS: { id: CameraPreset; label: string }[] = [
-  { id: 'threeQuarter', label: '3/4 视角' },
+  { id: 'threeQuarter', label: '3/4视角' },
   { id: 'sideToe', label: '前刃正视' },
-  { id: 'frontNose', label: '板头视角' },
-  { id: 'rearTail', label: '板尾视角' },
-  { id: 'topDown', label: '俯视轨迹' },
+  { id: 'frontNose', label: '板头' },
+  { id: 'rearTail', label: '板尾' },
+  { id: 'topDown', label: '俯视' },
 ];
 
 export function App() {
-  const store = useAppStore();
-  const { skill, activeParams, simulation } = selectActiveSimulation(store);
-  const faults = useMemo(
+  const activeModule = useAppStore((s) => s.activeModule);
+  const selectedSkillId = useAppStore((s) => s.selectedSkillId);
+  const params = useAppStore((s) => s.params);
+  const previewErrorParams = useAppStore((s) => s.previewErrorParams);
+  const compareMode = useAppStore((s) => s.compareMode);
+  const isPlaying = useAppStore((s) => s.isPlaying);
+  const showSkeletonOverlay = useAppStore((s) => s.showSkeletonOverlay);
+  const cameraPreset = useAppStore((s) => s.cameraPreset);
+  const cameraResetSeq = useAppStore((s) => s.cameraResetSeq);
+  const scrollToTopSeq = useAppStore((s) => s.scrollToTopSeq);
+  const storageError = useAppStore((s) => s.storageError);
+
+  const setActiveModule = useAppStore((s) => s.setActiveModule);
+  const setCameraPreset = useAppStore((s) => s.setCameraPreset);
+  const setShowSkeletonOverlay = useAppStore((s) => s.setShowSkeletonOverlay);
+  const setCompareMode = useAppStore((s) => s.setCompareMode);
+  const dismissStorageError = useAppStore((s) => s.dismissStorageError);
+
+  // Desktop Focus Mode: collapse right inspector drawer to admire full-screen 3D ski resort
+  const [drawerOpen, setDrawerOpen] = useState(true);
+  // Mobile on-snow battery saver: default-collapse 3D viewport when in M5 (transfer)
+  const [mobileTransferStageOpen, setMobileTransferStageOpen] = useState(false);
+
+  const skill = useMemo(() => getSkillById(selectedSkillId), [selectedSkillId]);
+
+  const activeParams = useMemo(() => {
+    if (compareMode === 'error') {
+      return previewErrorParams ?? computeSynchronizedErrorParams(skill.id, params);
+    }
+    return params;
+  }, [compareMode, params, previewErrorParams, skill.id]);
+
+  const simulation = useMemo(() => evaluateBiomechanics(activeParams), [activeParams]);
+
+  const errorParams = useMemo(() => {
+    if (compareMode !== 'sideBySide') return undefined;
+    return previewErrorParams ?? computeSynchronizedErrorParams(skill.id, params);
+  }, [compareMode, skill.id, params, previewErrorParams]);
+
+  const errorSimulation = useMemo(
+    () => (errorParams ? evaluateBiomechanics(errorParams) : undefined),
+    [errorParams],
+  );
+
+  const liveFaults = useMemo(
     () => diagnoseFaults(activeParams, simulation),
     [activeParams, simulation],
   );
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const transferSummaries = useMemo(
-    () => evaluateSkillTransfer(store.logs, store.cognitiveCompletedIds, todayIso),
-    [store.logs, store.cognitiveCompletedIds, todayIso],
-  );
 
-  // Quick form state for Module 5 prototype
-  const [logSuccess, setLogSuccess] = useState(75);
-  const [logCatchCount, setLogCatchCount] = useState(0);
-  const [logSlope, setLogSlope] = useState<'flat' | 'green-gentle' | 'green-standard' | 'blue'>(
-    'green-gentle',
-  );
-  const [logNotes, setLogNotes] = useState('');
+  const collapseStageOnMobile = activeModule === 'transfer' && !mobileTransferStageOpen;
 
-  const sliderConfigs: {
-    key: keyof BiomechControlParams;
-    label: string;
-    min: number;
-    max: number;
-    step: number;
-    unit: string;
-  }[] = [
-    { key: 'slopeAngleDeg', label: '雪道坡度', min: 0, max: 30, step: 1, unit: '°' },
-    {
-      key: 'comForeAft',
-      label: '重心前后（右脚+ / 左脚-）',
-      min: -1,
-      max: 1,
-      step: 0.05,
-      unit: '',
-    },
-    {
-      key: 'comLateral',
-      label: '重心侧倾（后刃+ / 前刃-）',
-      min: -1,
-      max: 1,
-      step: 0.05,
-      unit: '',
-    },
-    {
-      key: 'edgeAngleDeg',
-      label: '板刃角度（后刃+ / 前刃-）',
-      min: -55,
-      max: 55,
-      step: 1,
-      unit: '°',
-    },
-    { key: 'kneeFlexion', label: '膝踝屈曲', min: 0, max: 1, step: 0.02, unit: '' },
-    { key: 'hipHinge', label: '折髋程度（弯腰）', min: 0, max: 1, step: 0.02, unit: '' },
-    {
-      key: 'torsionalTwistDeg',
-      label: '拧板扭转（前脚相对后脚）',
-      min: -15,
-      max: 15,
-      step: 1,
-      unit: '°',
-    },
-    {
-      key: 'upperBodyCounterRotationDeg',
-      label: '上半身反拧',
-      min: -45,
-      max: 45,
-      step: 1,
-      unit: '°',
-    },
-    { key: 'boardHeadingDeg', label: '板头与滚落线夹角', min: -90, max: 90, step: 2, unit: '°' },
-  ];
+  const edgeLabel =
+    simulation.activeEdge === 'heel'
+      ? '后刃 · 右转'
+      : simulation.activeEdge === 'toe'
+        ? '前刃 · 左转'
+        : '平放雪板';
+
+  const edgeAccent =
+    simulation.activeEdge === 'heel'
+      ? 'text-orange-400'
+      : simulation.activeEdge === 'toe'
+        ? 'text-emerald-400'
+        : 'text-sky-300';
+
+  // Debounce polite live-region announcements by 400ms (WCAG 2.2 AA screen-reader comfort)
+  const [debouncedAnnouncement, setDebouncedAnnouncement] = useState('');
+  const rawAnnouncement = useMemo(() => {
+    const faultText =
+      liveFaults.length > 0
+        ? `检测到 ${liveFaults.length} 项动作预警：${liveFaults.map((f) => f.titleZh).join('、')}`
+        : '姿态稳定无高危错误';
+    return `${edgeLabel}，前脚压力 ${simulation.frontFootPressurePct}%，卡刃风险 ${simulation.catchEdgeRisk}%。${faultText}`;
+  }, [edgeLabel, simulation.frontFootPressurePct, simulation.catchEdgeRisk, liveFaults]);
+
+  useEffect(() => {
+    if (isPlaying) return;
+    const timer = window.setTimeout(() => {
+      setDebouncedAnnouncement(rawAnnouncement);
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [isPlaying, rawAnnouncement]);
+
+  // Assertive alert emitted once per threshold crossing when catchEdgeRisk >= 60
+  const prevHighRiskRef = useRef(false);
+  const [riskAlertMessage, setRiskAlertMessage] = useState('');
+  useEffect(() => {
+    const isHighRisk = simulation.catchEdgeRisk >= 60;
+    if (isHighRisk && !prevHighRiskRef.current) {
+      setRiskAlertMessage(
+        `高危卡刃预警：当前卡刃风险已达 ${simulation.catchEdgeRisk}%，请检查下坡刃与重心位置。`,
+      );
+    } else if (!isHighRisk && prevHighRiskRef.current) {
+      setRiskAlertMessage('');
+    }
+    prevHighRiskRef.current = isHighRisk;
+  }, [simulation.catchEdgeRisk]);
+
+  // Deterministic post-layout scroll-to-top on mobile M5->M2 jump (immune to scroll anchoring)
+  useEffect(() => {
+    if (scrollToTopSeq === 0) return;
+    const scrollTopNow = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    };
+    scrollTopNow();
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      scrollTopNow();
+      raf2 = window.requestAnimationFrame(() => {
+        scrollTopNow();
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [scrollToTopSeq, activeModule]);
+
+  const cycleCompareMode = () => {
+    setCompareMode(
+      compareMode === 'standard'
+        ? 'sideBySide'
+        : compareMode === 'sideBySide'
+          ? 'error'
+          : 'standard',
+    );
+  };
 
   return (
-    <div className="flex h-screen flex-col bg-slate-950 text-slate-100">
-      {/* Top Navigation */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/70 px-4 py-3">
-        <div>
-          <h1 className="text-base font-semibold tracking-tight text-white">
-            CASI QuickRide 3D 单板滑雪教学与训练系统
-          </h1>
-          <p className="text-xs text-slate-400">
-            Phase 1 · Goofy 站姿（右脚在前）· 运动技能习得与真实雪场迁移基座
-          </p>
-        </div>
+    <div
+      style={{ overflowAnchor: 'none' }}
+      className="relative min-h-screen w-full overflow-x-hidden bg-slate-950 text-slate-100 lg:h-screen lg:overflow-hidden"
+    >
+      {/* WCAG 2.2 Skip Link */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-sky-400 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-slate-950 focus:shadow-xl"
+      >
+        跳过导航，直达主内容
+      </a>
 
-        <nav className="flex flex-wrap gap-1.5">
+      {/* Screen-reader debounced polite telemetry announcements */}
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {debouncedAnnouncement}
+      </div>
+
+      {/* Screen-reader assertive alert on high catch-edge risk threshold crossing */}
+      <div className="sr-only" role="alert" aria-live="assertive" aria-atomic="true">
+        {riskAlertMessage}
+      </div>
+
+      {/* Dismissible localStorage Error Banner */}
+      {storageError && (
+        <div
+          role="alert"
+          className="fixed inset-x-3 top-14 z-40 flex items-center justify-between gap-3 rounded-xl border border-amber-400/60 bg-amber-950/95 px-3.5 py-2.5 text-xs text-amber-100 shadow-2xl backdrop-blur-xl lg:left-1/2 lg:right-auto lg:top-[72px] lg:w-auto lg:max-w-[460px] lg:-translate-x-1/2"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+            <span>{storageError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={dismissStorageError}
+            aria-label="关闭存储警告"
+            className="shrink-0 rounded-lg p-1 text-amber-200 hover:bg-amber-800/60"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* ================================================================
+          MOBILE / TABLET HEADER (< 1024px)
+      ================================================================ */}
+      <header className="flex items-center justify-between gap-2 border-b border-white/10 bg-slate-950/90 px-3 py-2 backdrop-blur-xl lg:hidden">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]" />
+          <h1 className="truncate text-sm font-semibold tracking-tight text-white">
+            Alpine Studio · Goofy
+          </h1>
+        </div>
+        <div
+          className="hidden items-center gap-1 md:flex"
+          role="navigation"
+          aria-label="平板主功能导航"
+        >
           {NAV_MODULES.map((m) => {
             const Icon = m.icon;
-            const active = store.activeModule === m.id;
+            const active = activeModule === m.id;
             return (
               <button
                 key={m.id}
-                onClick={() => store.setActiveModule(m.id)}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => setActiveModule(m.id)}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
                   active
-                    ? 'bg-sky-500 text-slate-950'
-                    : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
+                    ? 'bg-sky-400 text-slate-950'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                {m.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+        <span className="shrink-0 rounded-full border border-sky-400/30 bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-300 md:hidden">
+          右脚在前 +X
+        </span>
+      </header>
+
+      {/* ================================================================
+          DESKTOP TOP FLOATING FROSTED-OBSIDIAN PILL BAR (>= 1024px)
+      ================================================================ */}
+      <header className="pointer-events-none fixed inset-x-4 top-4 z-20 hidden items-center justify-between gap-3 lg:flex">
+        {/* Left Brand Pill */}
+        <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-white/12 bg-[#0a101f]/80 px-3.5 py-2 shadow-[0_10px_32px_rgba(2,6,23,0.48)] backdrop-blur-2xl">
+          <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]" />
+          <h1 className="text-xs font-semibold tracking-tight text-white">Alpine Studio · Goofy</h1>
+          <span className="h-3 w-px bg-white/15" />
+          <span className="text-[11px] font-medium text-sky-300">右脚在前 (+X)</span>
+        </div>
+
+        {/* Center 5-Module Segmented Switcher Pill */}
+        <nav
+          aria-label="主功能导航"
+          className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/12 bg-[#0a101f]/80 p-1 shadow-[0_10px_32px_rgba(2,6,23,0.48)] backdrop-blur-2xl"
+        >
+          {NAV_MODULES.map((m) => {
+            const Icon = m.icon;
+            const active = activeModule === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => {
+                  setActiveModule(m.id);
+                  if (!drawerOpen) setDrawerOpen(true);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                  active
+                    ? 'bg-sky-400 text-slate-950 shadow-sm'
+                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                 {m.label}
+                {m.id === 'diagnostics' && liveFaults.length > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${
+                      active ? 'bg-slate-950/20 text-slate-950' : 'bg-rose-500 text-white'
+                    }`}
+                  >
+                    {liveFaults.length}
+                  </span>
+                )}
               </button>
             );
           })}
         </nav>
+
+        {/* Right Focus Mode Drawer Toggle Pill */}
+        <button
+          type="button"
+          onClick={() => setDrawerOpen((v) => !v)}
+          aria-expanded={drawerOpen}
+          aria-controls="inspector-drawer"
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-[#0a101f]/80 px-3.5 py-2 text-xs font-medium text-slate-100 shadow-[0_10px_32px_rgba(2,6,23,0.48)] backdrop-blur-2xl transition hover:border-sky-400/50 hover:bg-slate-900/90"
+        >
+          {drawerOpen ? (
+            <>
+              <PanelRightClose className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
+              收起面板
+            </>
+          ) : (
+            <>
+              <PanelRightOpen className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
+              展开面板
+            </>
+          )}
+        </button>
       </header>
 
-      {/* Main Split Workspace */}
-      <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 p-4 lg:grid-cols-12">
-        {/* Left / Center 3D Viewport + Telemetry Strip */}
-        <section className="flex min-h-[380px] flex-col gap-3 lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-1.5">
-              {CAMERA_OPTIONS.map((c) => (
+      {/* ================================================================
+          MAIN WORKSPACE (Single responsive 3D Canvas + Floating Glass UI)
+      ================================================================ */}
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex flex-col gap-2.5 p-2.5 pb-20 sm:gap-3 sm:p-4 md:pb-6 lg:block lg:p-0"
+      >
+        {/* Mobile Battery-Saver Toggle in M5 (Transfer) */}
+        {activeModule === 'transfer' && (
+          <button
+            type="button"
+            onClick={() => setMobileTransferStageOpen((v) => !v)}
+            aria-expanded={mobileTransferStageOpen}
+            className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-white/15 bg-slate-900/80 px-3 py-2 text-xs font-medium text-sky-300 backdrop-blur-md lg:hidden"
+          >
+            <span>
+              {mobileTransferStageOpen
+                ? '收起 3D 视口（雪场省电模式）'
+                : '展开 3D 视口（当前为雪场省电折叠）'}
+            </span>
+            {mobileTransferStageOpen ? (
+              <ChevronUp className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        )}
+
+        {/* Single 3D Alpine Ski Resort Viewport:
+            - Mobile/Tablet: Stacked hero container (h-[250px] / sm:h-[340px]) so M1 CTA sits above fold on 390x844
+            - Desktop (>= 1024px): Full-viewport fixed hero canvas (inset-0) */}
+        <section
+          aria-label="3D 单板滑雪雪场视口"
+          className={`${
+            collapseStageOnMobile ? 'hidden lg:block' : 'block'
+          } h-[240px] w-full overflow-hidden rounded-2xl border border-white/15 shadow-xl sm:h-[340px] lg:fixed lg:inset-0 lg:z-0 lg:h-screen lg:w-screen lg:rounded-none lg:border-0`}
+        >
+          <Suspense
+            fallback={
+              <div className="flex h-full w-full items-center justify-center bg-sky-100 text-xs font-medium text-slate-700">
+                正在加载高山雪场 3D 渲染引擎…
+              </div>
+            }
+          >
+            <SnowboardStage
+              params={activeParams}
+              simulation={simulation}
+              errorParams={errorParams}
+              errorSimulation={errorSimulation}
+              showSkeletonOverlay={showSkeletonOverlay}
+              cameraPreset={cameraPreset}
+              cameraResetSeq={cameraResetSeq}
+              compareMode={compareMode}
+              drawerOffsetPx={drawerOpen ? 200 : 0}
+              onCameraPresetChange={setCameraPreset}
+            />
+          </Suspense>
+        </section>
+
+        {/* Mobile / Tablet Camera & View Pills + Telemetry Strip (< 1024px) */}
+        {!collapseStageOnMobile && (
+          <div className="space-y-2 lg:hidden">
+            {/* Horizontally scrollable single row of gloved-finger touch pills (min-h-[40px]) */}
+            <div
+              className="alpine-scroll flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5"
+              role="group"
+              aria-label="3D 相机视角与透视切换"
+            >
+              {CAMERA_OPTIONS.map((c) => {
+                const active = cameraPreset === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setCameraPreset(c.id)}
+                    className={`min-h-[40px] shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                      active
+                        ? 'border-sky-400/70 bg-sky-500/20 text-sky-200'
+                        : 'border-white/10 bg-slate-900/80 text-slate-200'
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                );
+              })}
+
+              <span className="h-5 w-px shrink-0 bg-white/15" aria-hidden="true" />
+
+              <button
+                type="button"
+                aria-pressed={showSkeletonOverlay}
+                onClick={() => setShowSkeletonOverlay(!showSkeletonOverlay)}
+                className={`inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                  showSkeletonOverlay
+                    ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+                    : 'border-white/10 bg-slate-900/80 text-slate-200'
+                }`}
+              >
+                <Bone className="h-3.5 w-3.5" aria-hidden="true" />
+                X-Ray
+              </button>
+              <button
+                type="button"
+                aria-pressed={compareMode !== 'standard'}
+                onClick={cycleCompareMode}
+                className={`inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                  compareMode !== 'standard'
+                    ? 'border-rose-400/70 bg-rose-500/20 text-rose-200'
+                    : 'border-white/10 bg-slate-900/80 text-slate-200'
+                }`}
+              >
+                <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {compareMode === 'standard'
+                  ? '并排对照'
+                  : compareMode === 'sideBySide'
+                    ? '并排中'
+                    : '错误帧'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+              <MobileTelemetryCard label="当前板刃" value={edgeLabel} accent={edgeAccent} />
+              <MobileTelemetryCard
+                label="前后脚 (右/左)"
+                value={`${simulation.frontFootPressurePct}% / ${simulation.rearFootPressurePct}%`}
+                accent="text-sky-300"
+              />
+              <MobileTelemetryCard
+                label="抓地 / 平衡"
+                value={`${simulation.edgeGripScore} / ${simulation.balanceScore}`}
+              />
+              <MobileTelemetryCard
+                label="卡刃风险"
+                value={`${simulation.catchEdgeRisk}%`}
+                danger={simulation.catchEdgeRisk >= 60}
+              />
+              <MobileTelemetryCard
+                label="预计转弯半径"
+                value={simulation.turnRadiusM ? `${simulation.turnRadiusM} m` : '直滑'}
+                className="col-span-2 sm:col-span-1"
+                horizontalOnMobile
+              />
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================
+            RIGHT-SIDE FLOATING GLASS INSPECTOR DRAWER (Desktop >= 1024px)
+            / SCROLLABLE MODULE CONTENT (Mobile < 1024px)
+        ================================================================ */}
+        <aside
+          id="inspector-drawer"
+          aria-label="模块控制与教学面板"
+          aria-hidden={!drawerOpen}
+          inert={!drawerOpen}
+          className={`alpine-scroll rounded-2xl border border-white/12 bg-[#0a101f]/86 p-3.5 shadow-[0_14px_40px_rgba(2,6,23,0.55)] backdrop-blur-2xl transition-all duration-200 sm:p-5 lg:fixed lg:right-4 lg:top-[72px] lg:z-20 lg:max-h-[calc(100vh-160px)] lg:w-[400px] lg:overflow-y-auto xl:w-[420px] ${
+            drawerOpen
+              ? 'lg:translate-x-0 lg:opacity-100'
+              : 'lg:pointer-events-none lg:translate-x-8 lg:opacity-0'
+          }`}
+        >
+          {activeModule === 'curriculum' && <CurriculumPanel />}
+          {activeModule === 'lesson3d' && <Lesson3DPanel />}
+          {activeModule === 'biomechLab' && (
+            <BiomechLabPanel activeParams={activeParams} simulation={simulation} />
+          )}
+          {activeModule === 'diagnostics' && <DiagnosticsPanel liveFaults={liveFaults} />}
+          {activeModule === 'transfer' && <TransferPanel />}
+        </aside>
+      </main>
+
+      {/* ================================================================
+          DESKTOP BOTTOM-LEFT FLOATING CAMERA + X-RAY PILL (>= 1024px)
+      ================================================================ */}
+      <div className="pointer-events-none fixed bottom-4 left-4 z-20 hidden lg:flex">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-full border border-white/12 bg-[#0a101f]/80 p-1 shadow-[0_10px_32px_rgba(2,6,23,0.48)] backdrop-blur-2xl">
+          <div className="flex items-center gap-0.5" role="group" aria-label="3D 相机视角预设">
+            {CAMERA_OPTIONS.map((c) => {
+              const active = cameraPreset === c.id;
+              return (
                 <button
                   key={c.id}
-                  onClick={() => store.setCameraPreset(c.id)}
-                  className={`rounded-md px-2.5 py-1 text-xs ${
-                    store.cameraPreset === c.id
-                      ? 'bg-sky-500/20 text-sky-300 border border-sky-500/50'
-                      : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200'
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setCameraPreset(c.id)}
+                  className={`rounded-full px-2.5 py-1.5 text-[11px] font-medium transition ${
+                    active
+                      ? 'bg-sky-400 text-slate-950 shadow-sm'
+                      : 'text-slate-200 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   {c.label}
                 </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => store.setShowSkeletonOverlay(!store.showSkeletonOverlay)}
-                className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-800"
-              >
-                骨骼/重心线：{store.showSkeletonOverlay ? '开' : '关'}
-              </button>
-              <button
-                onClick={() => store.setCompareErrorMode(!store.compareErrorMode)}
-                className={`rounded-md border px-2.5 py-1 text-xs ${
-                  store.compareErrorMode
-                    ? 'border-rose-500 bg-rose-500/20 text-rose-300'
-                    : 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
-                }`}
-              >
-                {store.compareErrorMode ? '当前：错误动作示范' : '切换错误动作对照'}
-              </button>
-            </div>
+              );
+            })}
           </div>
 
-          <div className="min-h-0 flex-1">
-            <SnowboardStage
-              params={activeParams}
-              simulation={simulation}
-              showSkeletonOverlay={store.showSkeletonOverlay}
-              cameraPreset={store.cameraPreset}
-              isErrorDemo={store.compareErrorMode}
-            />
-          </div>
+          <span className="mx-1 h-4 w-px bg-white/15" />
 
-          {/* Live Biomechanics Telemetry Bar */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-            <MetricCard
-              label="当前板刃"
-              value={
-                simulation.activeEdge === 'heel'
-                  ? '后刃（右转）'
-                  : simulation.activeEdge === 'toe'
-                    ? '前刃（左转）'
-                    : '平放雪板'
-              }
-            />
-            <MetricCard
-              label="前后脚压力（右/左）"
-              value={`${simulation.frontFootPressurePct}% / ${simulation.rearFootPressurePct}%`}
-            />
-            <MetricCard
-              label="抓地 / 平衡分"
-              value={`${simulation.edgeGripScore} / ${simulation.balanceScore}`}
-            />
-            <MetricCard
-              label="卡刃风险"
-              value={`${simulation.catchEdgeRisk}%`}
-              danger={simulation.catchEdgeRisk >= 60}
-            />
-            <MetricCard
-              label="预计转弯半径"
-              value={simulation.turnRadiusM ? `${simulation.turnRadiusM} m` : '直滑'}
-            />
-          </div>
-        </section>
+          <button
+            type="button"
+            aria-pressed={showSkeletonOverlay}
+            onClick={() => setShowSkeletonOverlay(!showSkeletonOverlay)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition ${
+              showSkeletonOverlay
+                ? 'bg-amber-400 text-slate-950 shadow-sm'
+                : 'text-slate-200 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Bone className="h-3.5 w-3.5" aria-hidden="true" />
+            骨骼透视 X-Ray
+          </button>
 
-        {/* Right Module Panel */}
-        <aside className="flex min-h-0 flex-col overflow-y-auto rounded-xl border border-slate-800 bg-slate-900/60 p-4 lg:col-span-5">
-          {store.activeModule === 'curriculum' && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-white">
-                  CASI QuickRide 技能递进树（Goofy 12 节点）
-                </h2>
-                <span className="text-xs text-slate-400">按雪场实操解锁</span>
-              </div>
-              <div className="space-y-2">
-                {CASI_GOOFY_SKILL_TREE.map((node) => {
-                  const summary = transferSummaries[node.id];
-                  const selected = node.id === store.selectedSkillId;
-                  return (
-                    <button
-                      key={node.id}
-                      onClick={() => store.selectSkill(node.id)}
-                      className={`w-full rounded-lg border p-3 text-left transition ${
-                        selected
-                          ? 'border-sky-500 bg-sky-500/10'
-                          : 'border-slate-800 bg-slate-900/80 hover:border-slate-700'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs text-sky-400">{node.stageLabel}</span>
-                        <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
-                          {summary.mastery}
-                        </span>
-                      </div>
-                      <div className="mt-1 text-sm font-medium text-white">
-                        {node.titleZh}{' '}
-                        <span className="text-xs font-normal text-slate-400">{node.titleEn}</span>
-                      </div>
-                      <p className="mt-1 text-xs text-slate-400">雪场目标（KR）：{node.krGoal}</p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          <button
+            type="button"
+            aria-pressed={compareMode !== 'standard'}
+            onClick={cycleCompareMode}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition ${
+              compareMode !== 'standard'
+                ? 'bg-rose-500 text-white shadow-sm'
+                : 'text-slate-200 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
+            {compareMode === 'standard'
+              ? '并排对照'
+              : compareMode === 'sideBySide'
+                ? '并排对照中'
+                : '错误示范中'}
+          </button>
+        </div>
+      </div>
 
-          {store.activeModule === 'lesson3d' && (
-            <div className="space-y-4">
-              <div>
-                <span className="text-xs text-sky-400">{skill.stageLabel}</span>
-                <h2 className="text-base font-semibold text-white">
-                  {skill.titleZh}（{skill.titleEn}）
-                </h2>
-                <p className="mt-1 text-xs text-slate-300">
-                  外部注意提示：{skill.externalFocusCue}
-                </p>
-              </div>
+      {/* ================================================================
+          DESKTOP BOTTOM-RIGHT COMPACT TELEMETRY CARDS (>= 1024px)
+      ================================================================ */}
+      <div
+        aria-label="实时生物力学遥测条"
+        className="pointer-events-none fixed bottom-4 right-4 z-20 hidden items-stretch gap-1.5 lg:flex"
+      >
+        <TelemetryCard label="板刃" value={edgeLabel} accent={edgeAccent} />
+        <TelemetryCard
+          label="前后脚 (右/左)"
+          value={`${simulation.frontFootPressurePct}% / ${simulation.rearFootPressurePct}%`}
+          accent="text-sky-300"
+        />
+        <TelemetryCard
+          label="抓地 / 平衡"
+          value={`${simulation.edgeGripScore} / ${simulation.balanceScore}`}
+        />
+        <TelemetryCard
+          label="卡刃风险"
+          value={`${simulation.catchEdgeRisk}%`}
+          danger={simulation.catchEdgeRisk >= 60}
+        />
+        <TelemetryCard
+          label="转弯 / 刃角"
+          value={
+            simulation.turnRadiusM
+              ? `${simulation.turnRadiusM}m · ${activeParams.edgeAngleDeg > 0 ? `+${activeParams.edgeAngleDeg}` : activeParams.edgeAngleDeg}°`
+              : `直滑 · ${activeParams.edgeAngleDeg > 0 ? `+${activeParams.edgeAngleDeg}` : activeParams.edgeAngleDeg}°`
+          }
+          className="hidden xl:flex"
+        />
+      </div>
 
-              <div className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  关键动作分解帧（点击切换姿态）
-                </h3>
-                {skill.keyframes.map((kf) => (
-                  <button
-                    key={kf.label}
-                    onClick={() => {
-                      store.setCompareErrorMode(false);
-                      store.setParams(kf.params);
-                    }}
-                    className="w-full rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-left hover:border-sky-500/60"
-                  >
-                    <div className="flex items-center justify-between text-xs font-medium text-sky-300">
-                      <span>{kf.label}</span>
-                      <span>t = {Math.round(kf.t * 100)}%</span>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-300">{kf.cue}</p>
-                  </button>
-                ))}
-              </div>
-
-              <div className="rounded-lg border border-rose-900/60 bg-rose-950/30 p-3">
-                <div className="text-xs font-semibold text-rose-300">
-                  典型错误对照：{skill.commonErrorLabel}
-                </div>
-                <button
-                  onClick={() => store.setCompareErrorMode(!store.compareErrorMode)}
-                  className="mt-2 rounded bg-rose-500/20 px-3 py-1 text-xs text-rose-200 hover:bg-rose-500/30"
-                >
-                  {store.compareErrorMode ? '切回正确示范' : '在 3D 视口中展示此错误'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {store.activeModule === 'biomechLab' && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-white">交互式生物力学实验室</h2>
-                <button
-                  onClick={store.resetParamsToSkill}
-                  className="flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  重置当前技能参数
-                </button>
-              </div>
-              <div className="space-y-3">
-                {sliderConfigs.map((cfg) => (
-                  <label key={cfg.key} className="block space-y-1">
-                    <div className="flex justify-between text-xs">
-                      <span className="text-slate-300">{cfg.label}</span>
-                      <span className="font-mono text-sky-300">
-                        {activeParams[cfg.key]}
-                        {cfg.unit}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={cfg.min}
-                      max={cfg.max}
-                      step={cfg.step}
-                      value={activeParams[cfg.key]}
-                      onChange={(e) => {
-                        store.setCompareErrorMode(false);
-                        store.updateParam(cfg.key, Number(e.target.value));
-                      }}
-                      className="w-full accent-sky-400"
-                    />
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {store.activeModule === 'diagnostics' && (
-            <div className="space-y-3">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
-                <Activity className="h-4 w-4 text-sky-400" />
-                实时动作诊断（KP 表现反馈 + KR 结果反馈）
-              </h2>
-              {faults.length === 0 ? (
-                <div className="rounded-lg border border-emerald-800 bg-emerald-950/30 p-4 text-xs text-emerald-300">
-                  <div className="flex items-center gap-2 font-semibold">
-                    <CheckCircle2 className="h-4 w-4" />
-                    当前姿态未触发高风险生物力学错误
-                  </div>
-                  <p className="mt-1 text-emerald-200/80">
-                    可以在「生物力学实验室」中尝试拉偏重心或反拧，观察系统如何实时诊断并给出纠错练习。
-                  </p>
-                </div>
-              ) : (
-                faults.map((f) => (
-                  <div
-                    key={f.id}
-                    className="space-y-1.5 rounded-lg border border-rose-800/70 bg-rose-950/30 p-3 text-xs"
-                  >
-                    <div className="font-semibold text-rose-300">
-                      [{f.severity.toUpperCase()}] {f.titleZh}（{f.titleEn}）
-                    </div>
-                    <p className="text-slate-200">
-                      <span className="text-amber-300">KP 表现反馈：</span>
-                      {f.kpFeedback}
-                    </p>
-                    <p className="text-slate-200">
-                      <span className="text-sky-300">KR 结果反馈：</span>
-                      {f.krFeedback}
-                    </p>
-                    <p className="text-slate-300">
-                      <span className="text-emerald-300">纠正练习：</span>
-                      {f.correctiveDrill}
-                    </p>
-                  </div>
-                ))
+      {/* ================================================================
+          MOBILE COMPACT BOTTOM TAB BAR (< 768px)
+      ================================================================ */}
+      <nav
+        aria-label="移动端模块切换"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-white/10 bg-slate-950/95 px-1 py-1.5 backdrop-blur-xl md:hidden"
+      >
+        {NAV_MODULES.map((m) => {
+          const Icon = m.icon;
+          const active = activeModule === m.id;
+          return (
+            <button
+              key={m.id}
+              type="button"
+              aria-current={active ? 'page' : undefined}
+              onClick={() => setActiveModule(m.id)}
+              className={`relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[10px] font-medium transition ${
+                active ? 'bg-sky-500/20 text-sky-300' : 'text-slate-300'
+              }`}
+            >
+              <Icon className="h-4 w-4" aria-hidden="true" />
+              <span className="truncate">{m.shortLabel}</span>
+              {m.id === 'diagnostics' && liveFaults.length > 0 && (
+                <span className="absolute right-1.5 top-0.5 h-2 w-2 rounded-full bg-rose-500" />
               )}
-            </div>
-          )}
-
-          {store.activeModule === 'transfer' && (
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-sm font-semibold text-white">
-                  真实雪场技能迁移与复盘：{skill.titleZh}
-                </h2>
-                <p className="mt-1 text-xs text-slate-400">
-                  当前状态：{transferSummaries[skill.id].mastery} · 保持状态：
-                  {transferSummaries[skill.id].retention}
-                </p>
-                <p className="mt-1 text-xs text-sky-300">
-                  下一步建议：{transferSummaries[skill.id].nextActionZh}
-                </p>
-              </div>
-
-              <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs">
-                <div className="font-semibold text-slate-200">记录本次雪场实操</div>
-                <label className="block">
-                  <span className="text-slate-400">雪道坡度环境</span>
-                  <select
-                    value={logSlope}
-                    onChange={(e) =>
-                      setLogSlope(
-                        e.target.value as 'flat' | 'green-gentle' | 'green-standard' | 'blue',
-                      )
-                    }
-                    className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-100"
-                  >
-                    <option value="flat">平地</option>
-                    <option value="green-gentle">初级缓坡</option>
-                    <option value="green-standard">标准绿道</option>
-                    <option value="blue">中级蓝道</option>
-                  </select>
-                </label>
-                <label className="block">
-                  <span className="text-slate-400">动作成功率：{logSuccess}%</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={logSuccess}
-                    onChange={(e) => setLogSuccess(Number(e.target.value))}
-                    className="w-full accent-emerald-400"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-slate-400">卡刃次数</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={20}
-                    value={logCatchCount}
-                    onChange={(e) => setLogCatchCount(Number(e.target.value))}
-                    className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-100"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-slate-400">滑行复盘备注</span>
-                  <input
-                    type="text"
-                    value={logNotes}
-                    onChange={(e) => setLogNotes(e.target.value)}
-                    placeholder="例如：右脚先放平时更顺畅，前刃换后刃还略紧张"
-                    className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-100"
-                  />
-                </label>
-                <button
-                  onClick={() => {
-                    store.addOnSnowLog({
-                      skillId: skill.id,
-                      dateIso: todayIso,
-                      slopeType: logSlope,
-                      snowCondition: 'groomed',
-                      successRatePct: logSuccess,
-                      caughtEdgeCount: logCatchCount,
-                      observedFaultIds: faults.map((f) => f.id),
-                      notes: logNotes.trim() || '雪场常规实操记录',
-                    });
-                    setLogNotes('');
-                  }}
-                  className="w-full rounded-lg bg-emerald-500 py-1.5 font-medium text-slate-950 hover:bg-emerald-400"
-                >
-                  保存雪场实操记录
-                </button>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="text-xs font-semibold text-slate-400">
-                  历史雪场记录（{store.logs.filter((l) => l.skillId === skill.id).length} 条）
-                </div>
-                {store.logs
-                  .filter((l) => l.skillId === skill.id)
-                  .slice()
-                  .reverse()
-                  .map((l) => (
-                    <div
-                      key={l.id}
-                      className="rounded border border-slate-800 bg-slate-950/60 p-2 text-xs text-slate-300"
-                    >
-                      <div className="flex justify-between text-slate-400">
-                        <span>
-                          {l.dateIso} · {l.slopeType}
-                        </span>
-                        <span>
-                          成功率 {l.successRatePct}% · 卡刃 {l.caughtEdgeCount} 次
-                        </span>
-                      </div>
-                      <div className="mt-1">{l.notes}</div>
-                    </div>
-                  ))}
-              </div>
-            </div>
-          )}
-        </aside>
-      </main>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }
 
-function MetricCard({
+function TelemetryCard({
   label,
   value,
   danger = false,
+  accent,
+  className = '',
 }: {
   label: string;
   value: string;
   danger?: boolean;
+  accent?: string;
+  className?: string;
 }) {
   return (
     <div
-      className={`rounded-lg border px-3 py-2 ${
-        danger ? 'border-rose-600/80 bg-rose-950/40' : 'border-slate-800 bg-slate-900/80'
-      }`}
+      className={`pointer-events-auto flex flex-col justify-center rounded-xl border px-3 py-2 shadow-[0_10px_28px_rgba(2,6,23,0.45)] backdrop-blur-2xl ${
+        danger ? 'border-rose-400/60 bg-rose-950/85' : 'border-white/12 bg-[#0a101f]/82'
+      } ${className}`}
     >
-      <div className="text-[11px] text-slate-400">{label}</div>
+      <div className="text-[10px] font-medium leading-tight text-slate-300">{label}</div>
       <div
-        className={`mt-0.5 text-xs font-semibold ${danger ? 'text-rose-300' : 'text-slate-100'}`}
+        className={`mt-0.5 flex items-center gap-1 whitespace-nowrap text-xs font-semibold tabular-nums ${
+          danger ? 'text-rose-200' : (accent ?? 'text-white')
+        }`}
       >
+        {danger && <AlertTriangle className="h-3 w-3 shrink-0 text-rose-300" aria-hidden="true" />}
+        {value}
+      </div>
+    </div>
+  );
+}
+
+function MobileTelemetryCard({
+  label,
+  value,
+  danger = false,
+  accent,
+  className = '',
+  horizontalOnMobile = false,
+}: {
+  label: string;
+  value: string;
+  danger?: boolean;
+  accent?: string;
+  className?: string;
+  horizontalOnMobile?: boolean;
+}) {
+  return (
+    <div
+      className={`rounded-xl border px-2.5 py-1.5 ${
+        danger ? 'border-rose-500/60 bg-rose-950/40' : 'border-white/10 bg-slate-900/80'
+      } ${horizontalOnMobile ? 'flex items-center justify-between sm:block' : ''} ${className}`}
+    >
+      <div className="truncate text-[10px] text-slate-300">{label}</div>
+      <div
+        className={`flex items-center gap-1 text-xs font-semibold tabular-nums ${
+          horizontalOnMobile ? 'sm:mt-0.5' : 'mt-0.5'
+        } ${danger ? 'text-rose-200' : (accent ?? 'text-slate-100')}`}
+      >
+        {danger && <AlertTriangle className="h-3 w-3 shrink-0 text-rose-300" aria-hidden="true" />}
         {value}
       </div>
     </div>

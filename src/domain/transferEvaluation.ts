@@ -1,107 +1,98 @@
-import { CASI_GOOFY_SKILL_TREE, isSkillUnlocked } from './casiGoofyCurriculum';
-import type {
-  OnSnowSessionLog,
-  RetentionStatus,
-  SkillMasteryLevel,
-  SkillTransferSummary,
-} from './types';
+import { getSkillById } from './casiGoofyCurriculum';
+import { FAULT_CATALOG } from './faultCatalog';
+import type { FaultDefinition, PocketFieldAid, SkillKeyframe, SkillNode } from './types';
 
-function daysBetween(olderIso: string, newerIso: string): number {
-  const a = Date.parse(olderIso);
-  const b = Date.parse(newerIso);
-  if (Number.isNaN(a) || Number.isNaN(b)) return 0;
-  return Math.max(0, Math.floor((b - a) / (1000 * 60 * 60 * 24)));
-}
-
-export function computeRetentionStatus(daysSinceLastPractice: number | null): RetentionStatus {
-  if (daysSinceLastPractice === null) return 'untested';
-  if (daysSinceLastPractice <= 7) return 'fresh';
-  if (daysSinceLastPractice <= 21) return 'fading';
-  return 'needs-refresh';
+function pickThreeKeyframes(
+  keyframes: SkillKeyframe[],
+): [SkillKeyframe, SkillKeyframe, SkillKeyframe] {
+  if (keyframes.length >= 3) {
+    const midIdx = Math.floor(keyframes.length / 2);
+    return [keyframes[0], keyframes[midIdx], keyframes[keyframes.length - 1]];
+  }
+  const first = keyframes[0];
+  const last = keyframes[keyframes.length - 1] ?? first;
+  return [first, first, last];
 }
 
 /**
- * Evaluates mastery strictly from real on-snow session logs (plus cognitive completion flag).
- * Never grants 'proficient' or 'mastered' from screen viewing alone.
+ * Pure helper that builds a concise, glanceable Just-in-Time Field Aid (雪场随身口袋卡)
+ * from a SkillNode and fault catalog, with zero React/Three/DOM dependencies.
  */
-export function evaluateSkillTransfer(
-  logs: OnSnowSessionLog[],
-  cognitiveCompletedIds: string[],
-  todayIso: string,
-): Record<string, SkillTransferSummary> {
-  const rawMastery: Record<string, SkillMasteryLevel> = {};
-  const summaries: Record<string, SkillTransferSummary> = {};
+export function buildPocketFieldCard(
+  skill: SkillNode,
+  faults: FaultDefinition[] = FAULT_CATALOG,
+): PocketFieldAid {
+  const [kfStart, kfMid, kfEnd] = pickThreeKeyframes(skill.keyframes);
 
-  for (const skill of CASI_GOOFY_SKILL_TREE) {
-    const skillLogs = logs
-      .filter((l) => l.skillId === skill.id)
-      .sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+  const actionableCues: [string, string, string] = [
+    `${kfStart.label}：${kfStart.cue}`,
+    `${kfMid.label}：${kfMid.cue}`,
+    `${kfEnd.label}：${kfEnd.cue}`,
+  ];
 
-    const unlocked = isSkillUnlocked(skill.id, rawMastery);
-    const hasCognitive = cognitiveCompletedIds.includes(skill.id);
+  const primaryFaultId = skill.relatedFaultIds[0];
+  const primaryFault =
+    (primaryFaultId ? faults.find((f) => f.id === primaryFaultId) : undefined) ??
+    faults[0] ??
+    FAULT_CATALOG[0];
 
-    let mastery: SkillMasteryLevel = 'locked';
-    if (!unlocked && skillLogs.length === 0) {
-      mastery = 'locked';
-    } else if (skillLogs.length === 0) {
-      mastery = hasCognitive ? 'cognitive' : 'cognitive';
-    } else {
-      const qualifyingProficient = skillLogs.filter(
-        (l) => l.successRatePct >= 70 && l.caughtEdgeCount === 0,
-      );
-      if (qualifyingProficient.length >= 2) {
-        // Check Retention (>=24h / >=1 day span) + Transfer (>=2 slope/snow contexts)
-        const firstGood = qualifyingProficient[0];
-        const latestGood = qualifyingProficient[qualifyingProficient.length - 1];
-        const retentionSpanDays = daysBetween(firstGood.dateIso, latestGood.dateIso);
-        const distinctContexts = new Set(
-          qualifyingProficient.map((l) => `${l.slopeType}|${l.snowCondition}`),
-        );
+  return {
+    skillId: skill.id,
+    stageLabel: skill.stageLabel,
+    titleZh: skill.titleZh,
+    titleEn: skill.titleEn,
+    recommendedSlopeDeg: skill.recommendedSlopeDeg,
+    mantraZh: skill.externalFocusCue,
+    actionableCues,
+    redLine: {
+      faultId: primaryFault.id,
+      titleZh: primaryFault.titleZh,
+      titleEn: primaryFault.titleEn,
+      kpWarningZh: primaryFault.kpFeedback,
+      krRiskZh: primaryFault.krFeedback,
+      correctiveDrillZh: primaryFault.correctiveDrill,
+      errorParams: primaryFault.exampleErrorParams,
+    },
+    krGoalZh: skill.krGoal,
+  };
+}
 
-        if (
-          retentionSpanDays >= 1 &&
-          latestGood.successRatePct >= 80 &&
-          distinctContexts.size >= 2
-        ) {
-          mastery = 'mastered';
-        } else {
-          mastery = 'proficient';
-        }
-      } else {
-        mastery = 'practicing';
-      }
-    }
+/**
+ * Convenience wrapper to build a Pocket Field Aid card by skill ID.
+ */
+export function buildPocketFieldAid(skillId: string): PocketFieldAid {
+  return buildPocketFieldCard(getSkillById(skillId), FAULT_CATALOG);
+}
 
-    rawMastery[skill.id] = mastery;
+/**
+ * Formats a Pocket Field Aid card as clean plain text / Markdown for one-click
+ * copying to a phone memo or chat before heading onto the lift.
+ */
+export function formatPocketFieldAidAsText(
+  card: PocketFieldAid,
+  personalNote: string = '',
+): string {
+  const lines: string[] = [
+    `# 雪场随身口袋卡 · ${card.titleZh}（${card.titleEn}）`,
+    `阶段：${card.stageLabel} · 建议坡度 ${card.recommendedSlopeDeg[0]}°–${card.recommendedSlopeDeg[1]}°`,
+    '',
+    `## 核心外焦点口诀`,
+    card.mantraZh,
+    '',
+    `## 3 条雪场可执行提示`,
+    `1. ${card.actionableCues[0]}`,
+    `2. ${card.actionableCues[1]}`,
+    `3. ${card.actionableCues[2]}`,
+    '',
+    `## 防卡刃红线：${card.redLine.titleZh}`,
+    `- 风险预警：${card.redLine.krRiskZh}`,
+    `- 纠错动作：${card.redLine.correctiveDrillZh}`,
+  ];
 
-    const latest = skillLogs.length > 0 ? skillLogs[skillLogs.length - 1] : null;
-    const daysSinceLast = latest ? daysBetween(latest.dateIso, todayIso) : null;
-    const retention = computeRetentionStatus(daysSinceLast);
-
-    let nextActionZh = '完成前置技能的雪场实操后再解锁。';
-    if (mastery === 'cognitive') {
-      nextActionZh = '先在 3D 示教与生物力学实验室熟悉要领，然后带任务单上雪实操。';
-    } else if (mastery === 'practicing') {
-      nextActionZh = '继续在缓坡练习，目标是连续 2 次训练成功率 ≥ 70% 且零卡刃。';
-    } else if (mastery === 'proficient') {
-      nextActionZh = '间隔至少 24 小时后在不同坡度/雪质下复测成功率 ≥ 80%，完成保持与迁移认证。';
-    } else if (mastery === 'mastered') {
-      nextActionZh =
-        retention === 'needs-refresh'
-          ? '距离上次验证已超过 21 天，建议下一次雪场热身复训 2 趟。'
-          : '已通过真实雪场保持与迁移检验，可推进后续技能。';
-    }
-
-    summaries[skill.id] = {
-      skillId: skill.id,
-      mastery,
-      retention,
-      sessionCount: skillLogs.length,
-      latestSuccessRatePct: latest ? latest.successRatePct : null,
-      daysSinceLastPractice: daysSinceLast,
-      nextActionZh,
-    };
+  const trimmedNote = personalNote.trim();
+  if (trimmedNote.length > 0) {
+    lines.push('', `## 我的随手记`, trimmedNote);
   }
 
-  return summaries;
+  return lines.join('\n');
 }
