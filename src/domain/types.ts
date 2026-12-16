@@ -18,6 +18,10 @@ export type SkillMasteryLevel =
 
 export type RetentionStatus = 'fresh' | 'fading' | 'needs-refresh' | 'untested';
 
+export type CompareMode = 'standard' | 'error' | 'sideBySide';
+
+export type PlaybackSpeed = 0.25 | 0.5 | 1;
+
 export interface Vec3 {
   x: number;
   y: number;
@@ -62,11 +66,32 @@ export interface SkeletonPose {
   chest: Vec3;
   rightShoulder: Vec3;
   leftShoulder: Vec3;
+  /** Balancing arms reacting to lateral COM and upper-body counter-rotation */
+  rightElbow: Vec3;
+  rightHand: Vec3;
+  leftElbow: Vec3;
+  leftHand: Vec3;
   head: Vec3;
+  /** Vision / gaze lead target in board-local frame */
+  gazeTarget: Vec3;
   /** Center of Mass in board-local frame */
   com: Vec3;
   /** Vertical projection of COM onto the board plane (y = 0) */
   comGroundProjection: Vec3;
+}
+
+export interface QuadrantPressure {
+  frontToe: number;
+  frontHeel: number;
+  rearToe: number;
+  rearHeel: number;
+}
+
+export interface ComEccentricity {
+  /** Normalized fore/aft COM offset [-1 (tail/left) .. +1 (nose/right)] */
+  foreAftRatio: number;
+  /** Normalized lateral COM offset [-1 (toe/-Z) .. +1 (heel/+Z)] */
+  lateralRatio: number;
 }
 
 export type ActiveEdge = 'heel' | 'toe' | 'flat';
@@ -78,6 +103,10 @@ export interface BiomechSimulationResult {
   frontFootPressurePct: number;
   /** Percentage of weight on rear (left) foot [0..100] */
   rearFootPressurePct: number;
+  /** 4-quadrant pressure distribution summing strictly to 100 */
+  quadrantPressure: QuadrantPressure;
+  /** Normalized COM eccentricity relative to board center */
+  comEccentricity: ComEccentricity;
   /** Edge grip quality [0..100] */
   edgeGripScore: number;
   /** Posture alignment & balance score [0..100] */
@@ -97,6 +126,13 @@ export interface SkillKeyframe {
   label: string;
   cue: string;
   params: BiomechControlParams;
+}
+
+export interface InterpolatedKeyframeResult {
+  params: BiomechControlParams;
+  phaseLabel: string;
+  cue: string;
+  activeKeyframeIndex: number;
 }
 
 export interface SkillNode {
@@ -123,6 +159,15 @@ export interface SkillNode {
   relatedFaultIds: string[];
 }
 
+export interface StageProgress {
+  stage: CasiStageId;
+  stageLabel: string;
+  total: number;
+  practicingOrAbove: number;
+  mastered: number;
+  completionPct: number;
+}
+
 export type FaultSeverity = 'low' | 'medium' | 'high';
 
 export interface FaultDefinition {
@@ -138,17 +183,38 @@ export interface FaultDefinition {
   rootCause: string;
   /** Actionable on-snow corrective drill */
   correctiveDrill: string;
+  /** Representative biomechanical error pose for 3D reproduction */
+  exampleErrorParams: BiomechControlParams;
+  /** Matching on-snow symptom tags for reverse lookup */
+  symptomTags: string[];
   /** Pure predicate checking whether current params trigger this fault */
   detect: (params: BiomechControlParams, sim: BiomechSimulationResult) => boolean;
 }
+
+export interface SymptomOption {
+  id: string;
+  labelZh: string;
+  descriptionZh: string;
+  faultIds: string[];
+}
+
+export interface SymptomMatchResult {
+  fault: FaultDefinition;
+  matchedSymptomIds: string[];
+  matchedSymptomLabels: string[];
+  score: number;
+}
+
+export type SlopeType = 'flat' | 'green-gentle' | 'green-standard' | 'blue';
+export type SnowCondition = 'groomed' | 'icy' | 'slush' | 'powder';
 
 export interface OnSnowSessionLog {
   id: string;
   skillId: string;
   /** ISO date string e.g. 2026-12-16 */
   dateIso: string;
-  slopeType: 'flat' | 'green-gentle' | 'green-standard' | 'blue';
-  snowCondition: 'groomed' | 'icy' | 'slush' | 'powder';
+  slopeType: SlopeType;
+  snowCondition: SnowCondition;
   /** Self-reported success rate [0..100] */
   successRatePct: number;
   caughtEdgeCount: number;
@@ -165,3 +231,28 @@ export interface SkillTransferSummary {
   daysSinceLastPractice: number | null;
   nextActionZh: string;
 }
+
+export interface MissionItem {
+  slot: 'warmup' | 'primary' | 'drill';
+  slotLabelZh: string;
+  titleZh: string;
+  subtitleZh: string;
+  cueZh: string;
+  krTargetZh: string;
+  skillId?: string;
+  faultId?: string;
+}
+
+export interface OnSnowMission {
+  generatedForDateIso: string;
+  items: [MissionItem, MissionItem, MissionItem];
+}
+
+export interface ArchivePayload {
+  logs: OnSnowSessionLog[];
+  cognitiveCompletedIds: string[];
+}
+
+export type ArchiveValidationResult =
+  | { ok: true; data: ArchivePayload }
+  | { ok: false; error: string };

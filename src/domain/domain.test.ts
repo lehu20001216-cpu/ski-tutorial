@@ -2,10 +2,28 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_GOOFY_NEUTRAL_PARAMS,
   evaluateBiomechanics,
+  interpolateSkillKeyframes,
 } from './biomechanicsEngine';
-import { CASI_GOOFY_SKILL_TREE, isSkillUnlocked } from './casiGoofyCurriculum';
-import { diagnoseFaults } from './faultCatalog';
-import { evaluateSkillTransfer } from './transferEvaluation';
+import {
+  CASI_GOOFY_SKILL_TREE,
+  getRecommendedNextSkill,
+  getSkillById,
+  getStageProgress,
+  isSkillUnlocked,
+} from './casiGoofyCurriculum';
+import {
+  FAULT_CATALOG,
+  SYMPTOM_OPTIONS,
+  diagnoseFaults,
+  matchFaultsBySymptoms,
+} from './faultCatalog';
+import {
+  evaluateSkillTransfer,
+  formatMissionAsMarkdown,
+  generateOnSnowMission,
+  validateArchivePayload,
+} from './transferEvaluation';
+import type { OnSnowSessionLog } from './types';
 
 describe('CASI Goofy Curriculum DAG', () => {
   it('contains 12 nodes across all 5 CASI QuickRide stages with valid prerequisites', () => {
@@ -22,6 +40,35 @@ describe('CASI Goofy Curriculum DAG', () => {
     expect(isSkillUnlocked('basics-stance', {})).toBe(true);
     expect(isSkillUnlocked('basics-skating', { 'basics-stance': 'cognitive' })).toBe(false);
     expect(isSkillUnlocked('basics-skating', { 'basics-stance': 'practicing' })).toBe(true);
+  });
+
+  it('computes stage progress and recommends the next highest-leverage skill', () => {
+    const emptySummaries = evaluateSkillTransfer([], ['basics-stance'], '2026-12-16');
+    expect(getRecommendedNextSkill(emptySummaries).id).toBe('basics-stance');
+
+    const stages = getStageProgress(emptySummaries);
+    expect(stages).toHaveLength(5);
+    expect(stages.every((s) => s.completionPct === 0)).toBe(true);
+
+    const logs: OnSnowSessionLog[] = [
+      {
+        id: 'log-1',
+        skillId: 'basics-stance',
+        dateIso: '2026-12-14',
+        slopeType: 'flat',
+        snowCondition: 'groomed',
+        successRatePct: 80,
+        caughtEdgeCount: 0,
+        observedFaultIds: [],
+        notes: 'Good stance',
+      },
+    ];
+    const progressSummaries = evaluateSkillTransfer(logs, ['basics-stance'], '2026-12-16');
+    // basics-stance is practicing, so it stays primary focus until proficient
+    expect(getRecommendedNextSkill(progressSummaries).id).toBe('basics-stance');
+    const basicsStage = getStageProgress(progressSummaries).find((s) => s.stage === 'basics');
+    expect(basicsStage?.practicingOrAbove).toBe(1);
+    expect(basicsStage?.completionPct).toBe(33);
   });
 });
 
@@ -68,17 +115,122 @@ describe('Biomechanics Engine (Goofy Phase 1)', () => {
     const faults = diagnoseFaults(params, sim);
     expect(faults.some((f) => f.id === 'downhill-edge-catch')).toBe(true);
   });
+
+  it('interpolates skill keyframes smoothly at t=0, t=0.5, t=1 and clamps out-of-range t', () => {
+    const cTurn = getSkillById('turning-novice-c-turn');
+
+    const start = interpolateSkillKeyframes(cTurn, 0);
+    expect(start.activeKeyframeIndex).toBe(0);
+    expect(start.params.edgeAngleDeg).toBe(cTurn.keyframes[0].params.edgeAngleDeg);
+
+    const end = interpolateSkillKeyframes(cTurn, 1);
+    expect(end.activeKeyframeIndex).toBe(cTurn.keyframes.length - 1);
+    expect(end.params.edgeAngleDeg).toBe(
+      cTurn.keyframes[cTurn.keyframes.length - 1].params.edgeAngleDeg,
+    );
+
+    const mid = interpolateSkillKeyframes(cTurn, 0.5);
+    expect(mid.params.edgeAngleDeg).toBeLessThanOrEqual(0);
+    expect(mid.params.edgeAngleDeg).toBeGreaterThanOrEqual(-26);
+    expect(mid.phaseLabel.length).toBeGreaterThan(0);
+
+    // Clamping checks
+    const below = interpolateSkillKeyframes(cTurn, -0.5);
+    expect(below.params).toEqual(start.params);
+    const above = interpolateSkillKeyframes(cTurn, 1.8);
+    expect(above.params).toEqual(end.params);
+  });
+
+  it('conserves 4-quadrant pressure strictly to 100 across extreme parameter combinations', () => {
+    const testCases = [
+      DEFAULT_GOOFY_NEUTRAL_PARAMS,
+      { ...DEFAULT_GOOFY_NEUTRAL_PARAMS, comForeAft: 1, comLateral: 1, edgeAngleDeg: 55, torsionalTwistDeg: 15 },
+      { ...DEFAULT_GOOFY_NEUTRAL_PARAMS, comForeAft: -1, comLateral: -1, edgeAngleDeg: -55, torsionalTwistDeg: -15 },
+      { ...DEFAULT_GOOFY_NEUTRAL_PARAMS, comForeAft: 0.33, comLateral: -0.47, edgeAngleDeg: 19, torsionalTwistDeg: -11 },
+    ];
+
+    for (const tc of testCases) {
+      const sim = evaluateBiomechanics(tc);
+      const { frontToe, frontHeel, rearToe, rearHeel } = sim.quadrantPressure;
+      expect(frontToe + frontHeel + rearToe + rearHeel).toBe(100);
+      expect(frontToe + frontHeel).toBe(sim.frontFootPressurePct);
+      expect(rearToe + rearHeel).toBe(sim.rearFootPressurePct);
+      expect(frontToe).toBeGreaterThanOrEqual(0);
+      expect(frontHeel).toBeGreaterThanOrEqual(0);
+      expect(rearToe).toBeGreaterThanOrEqual(0);
+      expect(rearHeel).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('computes bounded balancing arm poses, torsional twist response, and gaze target', () => {
+    const neutral = evaluateBiomechanics(DEFAULT_GOOFY_NEUTRAL_PARAMS);
+    const leaned = evaluateBiomechanics({
+      ...DEFAULT_GOOFY_NEUTRAL_PARAMS,
+      comLateral: 0.7,
+      edgeAngleDeg: 35,
+      torsionalTwistDeg: -12,
+      upperBodyCounterRotationDeg: 25,
+    });
+
+    // Arms extend outward from shoulders in finite bounds
+    expect(leaned.skeleton.rightHand.x).toBeGreaterThan(leaned.skeleton.rightShoulder.x);
+    expect(leaned.skeleton.leftHand.x).toBeLessThan(leaned.skeleton.leftShoulder.x);
+    expect(leaned.skeleton.rightElbow.y).toBeGreaterThan(0.5);
+    expect(leaned.skeleton.leftElbow.y).toBeGreaterThan(0.5);
+
+    // Torsional twist differentiates front (right) vs rear (left) knee Z
+    expect(leaned.skeleton.rightKnee.z).not.toBe(leaned.skeleton.leftKnee.z);
+
+    // Gaze leads toward Goofy nose (+X) and into heel turn (+Z)
+    expect(neutral.skeleton.gazeTarget.x).toBeGreaterThan(neutral.skeleton.head.x);
+    expect(leaned.skeleton.gazeTarget.z).toBeGreaterThan(neutral.skeleton.gazeTarget.z);
+
+    // COM eccentricity stays normalized in [-1, 1]
+    expect(leaned.comEccentricity.foreAftRatio).toBeGreaterThanOrEqual(-1);
+    expect(leaned.comEccentricity.foreAftRatio).toBeLessThanOrEqual(1);
+    expect(leaned.comEccentricity.lateralRatio).toBeGreaterThanOrEqual(-1);
+    expect(leaned.comEccentricity.lateralRatio).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('CASI 8-Fault Catalog & Symptom Reverse Lookup', () => {
+  it('contains 8 faults and each exampleErrorParams triggers its own detector', () => {
+    expect(FAULT_CATALOG).toHaveLength(8);
+    expect(SYMPTOM_OPTIONS.length).toBeGreaterThanOrEqual(6);
+
+    // Neutral stance should not trigger any fault
+    const neutralSim = evaluateBiomechanics(DEFAULT_GOOFY_NEUTRAL_PARAMS);
+    expect(diagnoseFaults(DEFAULT_GOOFY_NEUTRAL_PARAMS, neutralSim)).toHaveLength(0);
+
+    // Every fault's exampleErrorParams must trigger that fault
+    for (const fault of FAULT_CATALOG) {
+      const sim = evaluateBiomechanics(fault.exampleErrorParams);
+      expect(fault.detect(fault.exampleErrorParams, sim)).toBe(true);
+      expect(fault.symptomTags.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('ranks relevant faults highest when matching on-snow symptoms', () => {
+    const faceplantMatches = matchFaultsBySymptoms(['toeside-faceplant']);
+    expect(faceplantMatches.length).toBeGreaterThanOrEqual(2);
+    expect(faceplantMatches[0].fault.id).toBe('downhill-edge-catch');
+    expect(faceplantMatches[0].matchedSymptomLabels).toContain('换前刃瞬间板头卡雪摔脸');
+
+    const multiMatches = matchFaultsBySymptoms(['nose-wont-drop', 'butt-falls-back']);
+    expect(multiMatches[0].fault.id).toBe('backseat-riding');
+    expect(multiMatches[0].matchedSymptomIds).toHaveLength(2);
+  });
 });
 
 describe('On-Snow Motor Skill Transfer Evaluation', () => {
   it('requires retention (>=24h) and transfer (>=2 contexts) to reach mastered', () => {
-    const logs = [
+    const logs: OnSnowSessionLog[] = [
       {
         id: '1',
         skillId: 'basics-stance',
         dateIso: '2026-12-10',
-        slopeType: 'flat' as const,
-        snowCondition: 'groomed' as const,
+        slopeType: 'flat',
+        snowCondition: 'groomed',
         successRatePct: 80,
         caughtEdgeCount: 0,
         observedFaultIds: [],
@@ -88,8 +240,8 @@ describe('On-Snow Motor Skill Transfer Evaluation', () => {
         id: '2',
         skillId: 'basics-stance',
         dateIso: '2026-12-12',
-        slopeType: 'green-gentle' as const,
-        snowCondition: 'groomed' as const,
+        slopeType: 'green-gentle',
+        snowCondition: 'groomed',
         successRatePct: 85,
         caughtEdgeCount: 0,
         observedFaultIds: [],
@@ -101,5 +253,117 @@ describe('On-Snow Motor Skill Transfer Evaluation', () => {
     expect(summary['basics-stance'].mastery).toBe('mastered');
     expect(summary['basics-stance'].retention).toBe('fresh');
     expect(summary['basics-skating'].mastery).toBe('cognitive');
+    // Differentiate cognitive-completed vs not-yet-studied in nextActionZh
+    expect(summary['basics-skating'].nextActionZh).toContain('3D 示教');
+  });
+
+  it('generates a 3-item on-snow mission prioritizing retention refresh and pinned drills', () => {
+    const oldLogs: OnSnowSessionLog[] = [
+      {
+        id: 'old-1',
+        skillId: 'basics-stance',
+        dateIso: '2026-11-01',
+        slopeType: 'flat',
+        snowCondition: 'groomed',
+        successRatePct: 85,
+        caughtEdgeCount: 0,
+        observedFaultIds: ['stiff-legs'],
+        notes: 'Day 1',
+      },
+      {
+        id: 'old-2',
+        skillId: 'basics-stance',
+        dateIso: '2026-11-05',
+        slopeType: 'green-gentle',
+        snowCondition: 'groomed',
+        successRatePct: 90,
+        caughtEdgeCount: 0,
+        observedFaultIds: ['stiff-legs'],
+        notes: 'Day 2',
+      },
+    ];
+
+    const summaries = evaluateSkillTransfer(oldLogs, ['basics-stance', 'basics-skating'], '2026-12-16');
+    expect(summaries['basics-stance'].retention).toBe('needs-refresh');
+
+    const mission = generateOnSnowMission(
+      summaries,
+      oldLogs,
+      ['premature-edge-whip'],
+      '2026-12-16',
+    );
+    expect(mission.items).toHaveLength(3);
+    expect(mission.items[0].slot).toBe('warmup');
+    expect(mission.items[0].skillId).toBe('basics-stance');
+    expect(mission.items[1].slot).toBe('primary');
+    expect(mission.items[1].skillId).toBe('basics-skating');
+    expect(mission.items[2].slot).toBe('drill');
+    expect(mission.items[2].faultId).toBe('premature-edge-whip');
+
+    const md = formatMissionAsMarkdown(mission);
+    expect(md).toContain('CASI QuickRide 雪场实战任务单');
+    expect(md).toContain('换刃过早急甩');
+  });
+
+  it('validates imported JSON archives and rejects malformed payloads', () => {
+    const valid = validateArchivePayload({
+      logs: [
+        {
+          id: 'log-1',
+          skillId: 'basics-stance',
+          dateIso: '2026-12-15',
+          slopeType: 'flat',
+          snowCondition: 'groomed',
+          successRatePct: 80,
+          caughtEdgeCount: 0,
+          observedFaultIds: ['stiff-legs'],
+          notes: 'Solid session',
+        },
+      ],
+      cognitiveCompletedIds: ['basics-stance'],
+    });
+    expect(valid.ok).toBe(true);
+    if (valid.ok) {
+      expect(valid.data.logs).toHaveLength(1);
+    }
+
+    expect(validateArchivePayload(null).ok).toBe(false);
+    expect(validateArchivePayload({ logs: 'not-an-array', cognitiveCompletedIds: [] }).ok).toBe(false);
+    expect(
+      validateArchivePayload({
+        logs: [
+          {
+            id: 'bad-1',
+            skillId: 'non-existent-skill',
+            dateIso: '2026-12-15',
+            slopeType: 'flat',
+            snowCondition: 'groomed',
+            successRatePct: 80,
+            caughtEdgeCount: 0,
+            observedFaultIds: [],
+            notes: '',
+          },
+        ],
+        cognitiveCompletedIds: [],
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateArchivePayload({
+        logs: [
+          {
+            id: 'bad-2',
+            skillId: 'basics-stance',
+            dateIso: '2026/12/15',
+            slopeType: 'flat',
+            snowCondition: 'groomed',
+            successRatePct: 120,
+            caughtEdgeCount: 0,
+            observedFaultIds: [],
+            notes: '',
+          },
+        ],
+        cognitiveCompletedIds: [],
+      }).ok,
+    ).toBe(false);
   });
 });

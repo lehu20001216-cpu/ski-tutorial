@@ -1,8 +1,11 @@
 import { DEFAULT_GOOFY_NEUTRAL_PARAMS } from './biomechanicsEngine';
 import type {
   BiomechControlParams,
+  CasiStageId,
   SkillMasteryLevel,
   SkillNode,
+  SkillTransferSummary,
+  StageProgress,
 } from './types';
 
 function withOverrides(
@@ -678,5 +681,81 @@ export function isSkillUnlocked(
   return skill.prerequisites.every((prereqId) => {
     const level = masteryMap[prereqId] ?? 'locked';
     return UNLOCK_QUALIFYING_LEVELS.includes(level);
+  });
+}
+
+export const CASI_STAGE_ORDER: { id: CasiStageId; label: string }[] = [
+  { id: 'basics', label: '1. 基础认知 Basics' },
+  { id: 'sliding', label: '2. 滑行控速 Sliding' },
+  { id: 'control', label: '3. 控速控向 Control' },
+  { id: 'turning', label: '4. 独立转弯 Turning' },
+  { id: 'flow', label: '5. 连续换刃 Flow' },
+];
+
+/**
+ * Recommends the next highest-leverage unlocked skill to focus on:
+ * 1. Unlocked skills currently in 'practicing' (push toward proficient)
+ * 2. Unlocked skills in 'cognitive' (ready for first on-snow session)
+ * 3. Unlocked skills in 'proficient' (push toward retention/transfer mastered)
+ * 4. Mastered skills needing refresh
+ * 5. Fallback to first node
+ */
+export function getRecommendedNextSkill(
+  summaries: Record<string, SkillTransferSummary>,
+): SkillNode {
+  const priorityOrder: SkillMasteryLevel[] = [
+    'practicing',
+    'cognitive',
+    'proficient',
+  ];
+
+  for (const level of priorityOrder) {
+    const match = CASI_GOOFY_SKILL_TREE.find(
+      (node) => summaries[node.id]?.mastery === level,
+    );
+    if (match) return match;
+  }
+
+  const needsRefresh = CASI_GOOFY_SKILL_TREE.find(
+    (node) => summaries[node.id]?.retention === 'needs-refresh',
+  );
+  if (needsRefresh) return needsRefresh;
+
+  return CASI_GOOFY_SKILL_TREE[CASI_GOOFY_SKILL_TREE.length - 1];
+}
+
+/**
+ * Computes per-stage progress across all 5 CASI QuickRide stages.
+ */
+export function getStageProgress(
+  summaries: Record<string, SkillTransferSummary>,
+): StageProgress[] {
+  return CASI_STAGE_ORDER.map(({ id, label }) => {
+    const nodes = CASI_GOOFY_SKILL_TREE.filter((n) => n.stage === id);
+    const total = nodes.length;
+    let practicingOrAbove = 0;
+    let mastered = 0;
+
+    for (const node of nodes) {
+      const m = summaries[node.id]?.mastery ?? 'locked';
+      if (m === 'practicing' || m === 'proficient' || m === 'mastered') {
+        practicingOrAbove += 1;
+      }
+      if (m === 'mastered') {
+        mastered += 1;
+      }
+    }
+
+    const completionPct =
+      total > 0 ? Math.round((practicingOrAbove / total) * 100) : 0;
+
+    return {
+      stage: id,
+      stageLabel: label,
+      total,
+      practicingOrAbove,
+      mastered,
+      completionPct,
+    };
   });
 }

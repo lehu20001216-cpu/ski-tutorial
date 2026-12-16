@@ -1,13 +1,16 @@
 import { create } from 'zustand';
 import {
   DEFAULT_GOOFY_NEUTRAL_PARAMS,
-  evaluateBiomechanics,
+  interpolateSkillKeyframes,
 } from '@/domain/biomechanicsEngine';
 import { CASI_GOOFY_SKILL_TREE, getSkillById } from '@/domain/casiGoofyCurriculum';
 import type {
   AppModuleId,
+  ArchivePayload,
   BiomechControlParams,
+  CompareMode,
   OnSnowSessionLog,
+  PlaybackSpeed,
 } from '@/domain/types';
 
 export type CameraPreset = 'threeQuarter' | 'frontNose' | 'rearTail' | 'topDown' | 'sideToe';
@@ -17,24 +20,34 @@ const STORAGE_KEY = 'ski-tutorial:goofy-v1';
 interface PersistedState {
   logs: OnSnowSessionLog[];
   cognitiveCompletedIds: string[];
+  pinnedDrillFaultIds: string[];
 }
+
+const DEFAULT_PERSISTED: PersistedState = {
+  logs: [],
+  cognitiveCompletedIds: ['basics-stance'],
+  pinnedDrillFaultIds: [],
+};
 
 function loadPersisted(): PersistedState {
   if (typeof window === 'undefined') {
-    return { logs: [], cognitiveCompletedIds: ['basics-stance'] };
+    return { ...DEFAULT_PERSISTED };
   }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { logs: [], cognitiveCompletedIds: ['basics-stance'] };
+    if (!raw) return { ...DEFAULT_PERSISTED };
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
     return {
       logs: Array.isArray(parsed.logs) ? parsed.logs : [],
       cognitiveCompletedIds: Array.isArray(parsed.cognitiveCompletedIds)
         ? parsed.cognitiveCompletedIds
-        : ['basics-stance'],
+        : [...DEFAULT_PERSISTED.cognitiveCompletedIds],
+      pinnedDrillFaultIds: Array.isArray(parsed.pinnedDrillFaultIds)
+        ? parsed.pinnedDrillFaultIds
+        : [],
     };
   } catch {
-    return { logs: [], cognitiveCompletedIds: ['basics-stance'] };
+    return { ...DEFAULT_PERSISTED };
   }
 }
 
@@ -47,15 +60,20 @@ function savePersisted(state: PersistedState): void {
   }
 }
 
-interface AppState {
+export interface AppState {
   activeModule: AppModuleId;
   selectedSkillId: string;
   params: BiomechControlParams;
-  compareErrorMode: boolean;
+  compareMode: CompareMode;
   showSkeletonOverlay: boolean;
   cameraPreset: CameraPreset;
+  timelineT: number;
+  isPlaying: boolean;
+  playbackSpeed: PlaybackSpeed;
+  loopPlayback: boolean;
   logs: OnSnowSessionLog[];
   cognitiveCompletedIds: string[];
+  pinnedDrillFaultIds: string[];
 
   setActiveModule: (mod: AppModuleId) => void;
   selectSkill: (skillId: string) => void;
@@ -65,11 +83,17 @@ interface AppState {
   ) => void;
   setParams: (next: BiomechControlParams) => void;
   resetParamsToSkill: () => void;
-  setCompareErrorMode: (v: boolean) => void;
+  setCompareMode: (mode: CompareMode) => void;
   setShowSkeletonOverlay: (v: boolean) => void;
   setCameraPreset: (preset: CameraPreset) => void;
+  setTimelineT: (t: number) => void;
+  setIsPlaying: (playing: boolean) => void;
+  setPlaybackSpeed: (speed: PlaybackSpeed) => void;
+  setLoopPlayback: (loop: boolean) => void;
   addOnSnowLog: (log: Omit<OnSnowSessionLog, 'id'>) => void;
   markCognitiveCompleted: (skillId: string) => void;
+  togglePinFault: (faultId: string) => void;
+  importArchive: (payload: ArchivePayload) => void;
 }
 
 const initialPersisted = loadPersisted();
@@ -79,38 +103,75 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeModule: 'curriculum',
   selectedSkillId: initialSkill.id,
   params: { ...DEFAULT_GOOFY_NEUTRAL_PARAMS, ...initialSkill.referenceParams },
-  compareErrorMode: false,
+  compareMode: 'standard',
   showSkeletonOverlay: true,
   cameraPreset: 'threeQuarter',
+  timelineT: 0,
+  isPlaying: false,
+  playbackSpeed: 0.5,
+  loopPlayback: true,
   logs: initialPersisted.logs,
   cognitiveCompletedIds: initialPersisted.cognitiveCompletedIds,
+  pinnedDrillFaultIds: initialPersisted.pinnedDrillFaultIds,
 
-  setActiveModule: (activeModule) => set({ activeModule }),
+  setActiveModule: (activeModule) =>
+    set((s) => ({
+      activeModule,
+      isPlaying: activeModule === 'lesson3d' ? s.isPlaying : false,
+    })),
 
   selectSkill: (skillId) => {
     const skill = getSkillById(skillId);
     set({
       selectedSkillId: skill.id,
       params: { ...skill.referenceParams },
-      compareErrorMode: false,
+      compareMode: 'standard',
+      timelineT: 0,
+      isPlaying: false,
     });
   },
 
   updateParam: (key, value) =>
     set((s) => ({
       params: { ...s.params, [key]: value },
+      isPlaying: false,
+      compareMode: s.compareMode === 'error' ? 'standard' : s.compareMode,
     })),
 
-  setParams: (next) => set({ params: { ...next } }),
+  setParams: (next) =>
+    set((s) => ({
+      params: { ...next },
+      isPlaying: false,
+      compareMode: s.compareMode === 'error' ? 'standard' : s.compareMode,
+    })),
 
   resetParamsToSkill: () => {
     const skill = getSkillById(get().selectedSkillId);
-    set({ params: { ...skill.referenceParams }, compareErrorMode: false });
+    set({
+      params: { ...skill.referenceParams },
+      compareMode: 'standard',
+      timelineT: 0,
+      isPlaying: false,
+    });
   },
 
-  setCompareErrorMode: (compareErrorMode) => set({ compareErrorMode }),
+  setCompareMode: (compareMode) => set({ compareMode }),
   setShowSkeletonOverlay: (showSkeletonOverlay) => set({ showSkeletonOverlay }),
   setCameraPreset: (cameraPreset) => set({ cameraPreset }),
+
+  setTimelineT: (t) => {
+    const clamped = Math.max(0, Math.min(1, t));
+    const skill = getSkillById(get().selectedSkillId);
+    const interpolated = interpolateSkillKeyframes(skill, clamped);
+    set({
+      timelineT: clamped,
+      params: interpolated.params,
+    });
+  },
+
+  setIsPlaying: (isPlaying) => set({ isPlaying }),
+  setPlaybackSpeed: (playbackSpeed) => set({ playbackSpeed }),
+  setLoopPlayback: (loopPlayback) => set({ loopPlayback }),
 
   addOnSnowLog: (entry) => {
     const nextLog: OnSnowSessionLog = {
@@ -121,6 +182,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     savePersisted({
       logs: nextLogs,
       cognitiveCompletedIds: get().cognitiveCompletedIds,
+      pinnedDrillFaultIds: get().pinnedDrillFaultIds,
     });
     set({ logs: nextLogs });
   },
@@ -129,19 +191,74 @@ export const useAppStore = create<AppState>((set, get) => ({
     const existing = get().cognitiveCompletedIds;
     if (existing.includes(skillId)) return;
     const next = [...existing, skillId];
-    savePersisted({ logs: get().logs, cognitiveCompletedIds: next });
+    savePersisted({
+      logs: get().logs,
+      cognitiveCompletedIds: next,
+      pinnedDrillFaultIds: get().pinnedDrillFaultIds,
+    });
     set({ cognitiveCompletedIds: next });
+  },
+
+  togglePinFault: (faultId) => {
+    const existing = get().pinnedDrillFaultIds;
+    const next = existing.includes(faultId)
+      ? existing.filter((id) => id !== faultId)
+      : [faultId, ...existing];
+    savePersisted({
+      logs: get().logs,
+      cognitiveCompletedIds: get().cognitiveCompletedIds,
+      pinnedDrillFaultIds: next,
+    });
+    set({ pinnedDrillFaultIds: next });
+  },
+
+  importArchive: (payload) => {
+    savePersisted({
+      logs: payload.logs,
+      cognitiveCompletedIds: payload.cognitiveCompletedIds,
+      pinnedDrillFaultIds: get().pinnedDrillFaultIds,
+    });
+    set({
+      logs: payload.logs,
+      cognitiveCompletedIds: payload.cognitiveCompletedIds,
+    });
   },
 }));
 
-export function selectActiveSimulation(state: AppState) {
-  const skill = getSkillById(state.selectedSkillId);
-  const activeParams = state.compareErrorMode
-    ? skill.commonErrorParams
-    : state.params;
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+/**
+ * Computes synchronized error parameters for side-by-side comparison during timeline playback,
+ * applying the skill's commonErrorParams delta relative to referenceParams onto the current frame.
+ */
+export function computeSynchronizedErrorParams(
+  skillId: string,
+  currentParams: BiomechControlParams,
+): BiomechControlParams {
+  const skill = getSkillById(skillId);
+  const ref = skill.referenceParams;
+  const err = skill.commonErrorParams;
   return {
-    skill,
-    activeParams,
-    simulation: evaluateBiomechanics(activeParams),
+    slopeAngleDeg: currentParams.slopeAngleDeg,
+    comForeAft: clamp(currentParams.comForeAft + (err.comForeAft - ref.comForeAft), -1, 1),
+    comLateral: clamp(currentParams.comLateral + (err.comLateral - ref.comLateral), -1, 1),
+    kneeFlexion: clamp(currentParams.kneeFlexion + (err.kneeFlexion - ref.kneeFlexion), 0, 1),
+    hipHinge: clamp(currentParams.hipHinge + (err.hipHinge - ref.hipHinge), 0, 1),
+    edgeAngleDeg: clamp(currentParams.edgeAngleDeg + (err.edgeAngleDeg - ref.edgeAngleDeg), -60, 60),
+    torsionalTwistDeg: clamp(
+      currentParams.torsionalTwistDeg + (err.torsionalTwistDeg - ref.torsionalTwistDeg),
+      -15,
+      15,
+    ),
+    upperBodyCounterRotationDeg: clamp(
+      currentParams.upperBodyCounterRotationDeg +
+        (err.upperBodyCounterRotationDeg - ref.upperBodyCounterRotationDeg),
+      -45,
+      45,
+    ),
+    boardHeadingDeg: currentParams.boardHeadingDeg,
+    speedMps: currentParams.speedMps,
   };
 }

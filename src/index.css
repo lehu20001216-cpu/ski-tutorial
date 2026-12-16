@@ -1,9 +1,89 @@
 @import "tailwindcss";
 
+:root {
+  --alpine-canvas: #070b14;
+  --alpine-surface: #0f172a;
+  --alpine-surface-elevated: #131d31;
+  --alpine-lead-foot: #38bdf8;
+  --alpine-rear-foot: #818cf8;
+  --alpine-toe-edge: #10b981;
+  --alpine-heel-edge: #f97316;
+  --alpine-com-gold: #facc15;
+  --alpine-fault-crimson: #f43f5e;
+}
+
 html,
 body,
 #root {
   height: 100%;
   margin: 0;
   padding: 0;
+  background-color: var(--alpine-canvas);
+  color: #f1f5f9;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom Alpine Telemetry Range Slider */
+input[type="range"].alpine-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, rgba(30, 41, 59, 0.95), rgba(51, 65, 85, 0.95));
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].alpine-slider:focus-visible {
+  box-shadow: 0 0 0 2px #070b14, 0 0 0 4px #38bdf8;
+}
+
+input[type="range"].alpine-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #38bdf8;
+  border: 2px solid #070b14;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.65), 0 2px 6px rgba(0, 0, 0, 0.45);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+input[type="range"].alpine-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+  background: #7dd3fc;
+}
+
+input[type="range"].alpine-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #38bdf8;
+  border: 2px solid #070b14;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.65), 0 2px 6px rgba(0, 0, 0, 0.45);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+/* Subtle dark scrollbar */
+.alpine-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.alpine-scroll::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.4);
+}
+
+.alpine-scroll::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.7);
+  border-radius: 9999px;
+}
+
+.alpine-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.9);
 }

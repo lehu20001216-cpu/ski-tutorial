@@ -1,16 +1,48 @@
-import { CASI_GOOFY_SKILL_TREE, isSkillUnlocked } from './casiGoofyCurriculum';
+import {
+  CASI_GOOFY_SKILL_TREE,
+  getRecommendedNextSkill,
+  isSkillUnlocked,
+} from './casiGoofyCurriculum';
+import { FAULT_CATALOG, getFaultById } from './faultCatalog';
 import type {
+  ArchiveValidationResult,
+  MissionItem,
+  OnSnowMission,
   OnSnowSessionLog,
   RetentionStatus,
   SkillMasteryLevel,
   SkillTransferSummary,
+  SlopeType,
+  SnowCondition,
 } from './types';
+
+const VALID_SLOPE_TYPES: ReadonlySet<string> = new Set<SlopeType>([
+  'flat',
+  'green-gentle',
+  'green-standard',
+  'blue',
+]);
+
+const VALID_SNOW_CONDITIONS: ReadonlySet<string> = new Set<SnowCondition>([
+  'groomed',
+  'icy',
+  'slush',
+  'powder',
+]);
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function daysBetween(olderIso: string, newerIso: string): number {
   const a = Date.parse(olderIso);
   const b = Date.parse(newerIso);
   if (Number.isNaN(a) || Number.isNaN(b)) return 0;
   return Math.max(0, Math.floor((b - a) / (1000 * 60 * 60 * 24)));
+}
+
+function compareIsoAsc(a: OnSnowSessionLog, b: OnSnowSessionLog): number {
+  if (a.dateIso < b.dateIso) return -1;
+  if (a.dateIso > b.dateIso) return 1;
+  return 0;
 }
 
 export function computeRetentionStatus(
@@ -24,29 +56,41 @@ export function computeRetentionStatus(
 
 /**
  * Evaluates mastery strictly from real on-snow session logs (plus cognitive completion flag).
- * Never grants 'proficient' or 'mastered' from screen viewing alone.
+ * Never grants 'practicing', 'proficient', or 'mastered' from screen viewing alone.
+ * Optimized to single-pass O(S + L) indexing.
  */
 export function evaluateSkillTransfer(
   logs: OnSnowSessionLog[],
   cognitiveCompletedIds: string[],
   todayIso: string,
 ): Record<string, SkillTransferSummary> {
+  // Single-pass pre-index logs by skillId
+  const logsBySkill = new Map<string, OnSnowSessionLog[]>();
+  for (const log of logs) {
+    let bucket = logsBySkill.get(log.skillId);
+    if (!bucket) {
+      bucket = [];
+      logsBySkill.set(log.skillId, bucket);
+    }
+    bucket.push(log);
+  }
+
+  const cognitiveSet = new Set(cognitiveCompletedIds);
   const rawMastery: Record<string, SkillMasteryLevel> = {};
   const summaries: Record<string, SkillTransferSummary> = {};
 
   for (const skill of CASI_GOOFY_SKILL_TREE) {
-    const skillLogs = logs
-      .filter((l) => l.skillId === skill.id)
-      .sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+    const rawBucket = logsBySkill.get(skill.id);
+    const skillLogs = rawBucket ? [...rawBucket].sort(compareIsoAsc) : [];
 
     const unlocked = isSkillUnlocked(skill.id, rawMastery);
-    const hasCognitive = cognitiveCompletedIds.includes(skill.id);
+    const hasCognitive = cognitiveSet.has(skill.id);
 
     let mastery: SkillMasteryLevel = 'locked';
     if (!unlocked && skillLogs.length === 0) {
       mastery = 'locked';
     } else if (skillLogs.length === 0) {
-      mastery = hasCognitive ? 'cognitive' : 'cognitive';
+      mastery = 'cognitive';
     } else {
       const qualifyingProficient = skillLogs.filter(
         (l) => l.successRatePct >= 70 && l.caughtEdgeCount === 0,
@@ -82,7 +126,9 @@ export function evaluateSkillTransfer(
 
     let nextActionZh = '完成前置技能的雪场实操后再解锁。';
     if (mastery === 'cognitive') {
-      nextActionZh = '先在 3D 示教与生物力学实验室熟悉要领，然后带任务单上雪实操。';
+      nextActionZh = hasCognitive
+        ? '已完成 3D 认知预习，带上雪场任务单去真实雪面完成首次实操。'
+        : '先在 3D 示教与生物力学实验室熟悉要领，然后带任务单上雪实操。';
     } else if (mastery === 'practicing') {
       nextActionZh = '继续在缓坡练习，目标是连续 2 次训练成功率 ≥ 70% 且零卡刃。';
     } else if (mastery === 'proficient') {
@@ -92,7 +138,9 @@ export function evaluateSkillTransfer(
       nextActionZh =
         retention === 'needs-refresh'
           ? '距离上次验证已超过 21 天，建议下一次雪场热身复训 2 趟。'
-          : '已通过真实雪场保持与迁移检验，可推进后续技能。';
+          : retention === 'fading'
+            ? '距上次实操已超过 7 天，建议下次上雪先热身复检 1–2 趟保持手感。'
+            : '已通过真实雪场保持与迁移检验，可推进后续技能。';
     }
 
     summaries[skill.id] = {
@@ -107,4 +155,240 @@ export function evaluateSkillTransfer(
   }
 
   return summaries;
+}
+
+/**
+ * Generates a structured 3-item on-snow mission:
+ * 1. Warmup / Retention Refresh
+ * 2. Primary Focus Skill (next recommended in CASI DAG)
+ * 3. Targeted Fault Drill (pinned > most frequent logged fault > primary skill's related fault)
+ */
+export function generateOnSnowMission(
+  summaries: Record<string, SkillTransferSummary>,
+  logs: OnSnowSessionLog[],
+  pinnedDrillFaultIds: string[],
+  todayIso: string = new Date().toISOString().slice(0, 10),
+): OnSnowMission {
+  // 1. Warmup / Retention Refresh
+  const needsRefresh = CASI_GOOFY_SKILL_TREE.find((s) => {
+    const sum = summaries[s.id];
+    return (
+      sum &&
+      (sum.mastery === 'mastered' || sum.mastery === 'proficient') &&
+      sum.retention === 'needs-refresh'
+    );
+  });
+  const fading =
+    needsRefresh ??
+    CASI_GOOFY_SKILL_TREE.find((s) => {
+      const sum = summaries[s.id];
+      return (
+        sum &&
+        (sum.mastery === 'mastered' ||
+          sum.mastery === 'proficient' ||
+          sum.mastery === 'practicing') &&
+        sum.retention === 'fading'
+      );
+    });
+  const fallbackWarmup =
+    fading ??
+    CASI_GOOFY_SKILL_TREE.slice()
+      .reverse()
+      .find((s) => {
+        const sum = summaries[s.id];
+        return sum && sum.sessionCount > 0;
+      }) ??
+    CASI_GOOFY_SKILL_TREE[0];
+
+  const warmupSummary = summaries[fallbackWarmup.id];
+  const warmupItem: MissionItem = {
+    slot: 'warmup',
+    slotLabelZh: needsRefresh
+      ? '1. 保持复检热身（Retention Refresh）'
+      : '1. 热身与手感激活（Warmup）',
+    titleZh: fallbackWarmup.titleZh,
+    subtitleZh:
+      warmupSummary?.retention === 'needs-refresh'
+        ? `距上次验证 ${warmupSummary.daysSinceLastPractice} 天 · 需复训 2 趟防衰减`
+        : warmupSummary?.retention === 'fading'
+          ? `距上次验证 ${warmupSummary.daysSinceLastPractice} 天 · 巩固保持率`
+          : `${fallbackWarmup.stageLabel} · 缓坡 2 趟激活站姿与平衡`,
+    cueZh: fallbackWarmup.externalFocusCue,
+    krTargetZh: fallbackWarmup.krGoal,
+    skillId: fallbackWarmup.id,
+  };
+
+  // 2. Primary Focus Skill
+  const primarySkill = getRecommendedNextSkill(summaries);
+  const primarySummary = summaries[primarySkill.id];
+  const primaryItem: MissionItem = {
+    slot: 'primary',
+    slotLabelZh: '2. 主攻突破技能（Primary Focus）',
+    titleZh: primarySkill.titleZh,
+    subtitleZh: `${primarySkill.stageLabel} · 建议坡度 ${primarySkill.recommendedSlopeDeg[0]}°–${primarySkill.recommendedSlopeDeg[1]}°`,
+    cueZh: primarySkill.externalFocusCue,
+    krTargetZh: primarySummary ? `${primarySkill.krGoal}（${primarySummary.nextActionZh}）` : primarySkill.krGoal,
+    skillId: primarySkill.id,
+  };
+
+  // 3. Targeted Fault Drill
+  let selectedFault = pinnedDrillFaultIds
+    .map((id) => getFaultById(id))
+    .find((f) => f !== undefined);
+  let drillSource = '来自你加入任务单的重点纠错';
+
+  if (!selectedFault && logs.length > 0) {
+    const counts = new Map<string, number>();
+    for (const log of logs) {
+      for (const fId of log.observedFaultIds) {
+        counts.set(fId, (counts.get(fId) ?? 0) + 1);
+      }
+    }
+    let topFaultId: string | null = null;
+    let topCount = 0;
+    for (const [fId, count] of counts.entries()) {
+      if (count > topCount && getFaultById(fId)) {
+        topCount = count;
+        topFaultId = fId;
+      }
+    }
+    if (topFaultId) {
+      selectedFault = getFaultById(topFaultId);
+      drillSource = `历史复盘高频失误（出现 ${topCount} 次）`;
+    }
+  }
+
+  if (!selectedFault) {
+    const relatedId = primarySkill.relatedFaultIds[0];
+    selectedFault = getFaultById(relatedId) ?? FAULT_CATALOG[0];
+    drillSource = `针对「${primarySkill.titleZh}」的高发风险预防`;
+  }
+
+  const drillItem: MissionItem = {
+    slot: 'drill',
+    slotLabelZh: '3. 专项纠错练习（Targeted Fault Drill）',
+    titleZh: `攻克：${selectedFault.titleZh}`,
+    subtitleZh: drillSource,
+    cueZh: selectedFault.correctiveDrill,
+    krTargetZh: `消除现象：${selectedFault.krFeedback}`,
+    faultId: selectedFault.id,
+  };
+
+  return {
+    generatedForDateIso: todayIso,
+    items: [warmupItem, primaryItem, drillItem],
+  };
+}
+
+export function formatMissionAsMarkdown(mission: OnSnowMission): string {
+  const lines: string[] = [
+    `# CASI QuickRide 雪场实战任务单（Goofy · ${mission.generatedForDateIso}）`,
+    '',
+  ];
+  for (const item of mission.items) {
+    lines.push(`## ${item.slotLabelZh}：${item.titleZh}`);
+    lines.push(`- **说明**：${item.subtitleZh}`);
+    lines.push(`- **外部注意提示（External Focus）**：${item.cueZh}`);
+    lines.push(`- **雪场可观察目标（KR）**：${item.krTargetZh}`);
+    lines.push('');
+  }
+  lines.push('> 滑行后记得花 2 分钟在「雪场技能迁移」面板记录成功率、坡度与失误标签。');
+  return lines.join('\n');
+}
+
+/**
+ * Strictly validates an imported JSON archive payload before persisting to localStorage.
+ */
+export function validateArchivePayload(raw: unknown): ArchiveValidationResult {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: '档案格式无效：根节点必须是 JSON 对象。' };
+  }
+
+  const obj = raw as Record<string, unknown>;
+  if (!Array.isArray(obj.logs)) {
+    return { ok: false, error: '档案缺少合法的 logs 数组字段。' };
+  }
+  if (!Array.isArray(obj.cognitiveCompletedIds)) {
+    return { ok: false, error: '档案缺少合法的 cognitiveCompletedIds 数组字段。' };
+  }
+
+  const validSkillIds = new Set(CASI_GOOFY_SKILL_TREE.map((s) => s.id));
+  const validatedLogs: OnSnowSessionLog[] = [];
+
+  for (let i = 0; i < obj.logs.length; i++) {
+    const entry = obj.logs[i];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return { ok: false, error: `第 ${i + 1} 条雪场记录格式无效。` };
+    }
+    const rec = entry as Record<string, unknown>;
+    if (typeof rec.id !== 'string' || rec.id.trim().length === 0) {
+      return { ok: false, error: `第 ${i + 1} 条记录缺少有效 id。` };
+    }
+    if (typeof rec.skillId !== 'string' || !validSkillIds.has(rec.skillId)) {
+      return { ok: false, error: `第 ${i + 1} 条记录的 skillId（${String(rec.skillId)}）不在课程树中。` };
+    }
+    if (typeof rec.dateIso !== 'string' || !ISO_DATE_RE.test(rec.dateIso)) {
+      return { ok: false, error: `第 ${i + 1} 条记录的日期格式需为 YYYY-MM-DD。` };
+    }
+    if (typeof rec.slopeType !== 'string' || !VALID_SLOPE_TYPES.has(rec.slopeType)) {
+      return { ok: false, error: `第 ${i + 1} 条记录的 slopeType 不合法。` };
+    }
+    if (typeof rec.snowCondition !== 'string' || !VALID_SNOW_CONDITIONS.has(rec.snowCondition)) {
+      return { ok: false, error: `第 ${i + 1} 条记录的 snowCondition 不合法。` };
+    }
+    if (
+      typeof rec.successRatePct !== 'number' ||
+      !Number.isFinite(rec.successRatePct) ||
+      rec.successRatePct < 0 ||
+      rec.successRatePct > 100
+    ) {
+      return { ok: false, error: `第 ${i + 1} 条记录的 successRatePct 必须为 0–100 的数字。` };
+    }
+    if (
+      typeof rec.caughtEdgeCount !== 'number' ||
+      !Number.isFinite(rec.caughtEdgeCount) ||
+      rec.caughtEdgeCount < 0
+    ) {
+      return { ok: false, error: `第 ${i + 1} 条记录的 caughtEdgeCount 必须为非负数字。` };
+    }
+    if (
+      !Array.isArray(rec.observedFaultIds) ||
+      !rec.observedFaultIds.every((f) => typeof f === 'string')
+    ) {
+      return { ok: false, error: `第 ${i + 1} 条记录的 observedFaultIds 必须为字符串数组。` };
+    }
+    if (typeof rec.notes !== 'string') {
+      return { ok: false, error: `第 ${i + 1} 条记录的 notes 必须为字符串。` };
+    }
+
+    validatedLogs.push({
+      id: rec.id,
+      skillId: rec.skillId,
+      dateIso: rec.dateIso,
+      slopeType: rec.slopeType as SlopeType,
+      snowCondition: rec.snowCondition as SnowCondition,
+      successRatePct: Math.round(rec.successRatePct),
+      caughtEdgeCount: Math.round(rec.caughtEdgeCount),
+      observedFaultIds: [...rec.observedFaultIds],
+      notes: rec.notes,
+    });
+  }
+
+  const validatedCognitive: string[] = [];
+  for (const id of obj.cognitiveCompletedIds) {
+    if (typeof id !== 'string') {
+      return { ok: false, error: 'cognitiveCompletedIds 中包含非字符串项。' };
+    }
+    if (validSkillIds.has(id) && !validatedCognitive.includes(id)) {
+      validatedCognitive.push(id);
+    }
+  }
+
+  return {
+    ok: true,
+    data: {
+      logs: validatedLogs,
+      cognitiveCompletedIds: validatedCognitive,
+    },
+  };
 }
