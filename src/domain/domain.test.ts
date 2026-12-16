@@ -6,10 +6,11 @@ import {
 } from './biomechanicsEngine';
 import {
   CASI_GOOFY_SKILL_TREE,
-  getRecommendedNextSkill,
+  cycleSkillBookmarkStatus,
+  getNextRecommendedSkill,
+  getSkillBookmarkStatus,
   getSkillById,
-  getStageProgress,
-  isSkillUnlocked,
+  getStageBookmarkStats,
 } from './casiGoofyCurriculum';
 import {
   FAULT_CATALOG,
@@ -18,16 +19,13 @@ import {
   matchFaultsBySymptoms,
 } from './faultCatalog';
 import {
-  evaluateSkillTransfer,
-  formatMissionAsMarkdown,
-  generateOnSnowMission,
-  validateArchivePayload,
+  buildPocketFieldAid,
+  formatPocketFieldAidAsText,
 } from './transferEvaluation';
-import { evaluateOnboardingTriage } from './onboardingTriage';
-import type { OnSnowSessionLog } from './types';
+import type { SkillBookmarkStatus } from './types';
 
-describe('CASI Goofy Curriculum DAG', () => {
-  it('contains 12 nodes across all 5 CASI QuickRide stages with valid prerequisites', () => {
+describe('CASI Goofy Non-Gated Curriculum & Study Bookmarks', () => {
+  it('contains 12 nodes across all 5 CASI QuickRide stages with valid prerequisite links', () => {
     expect(CASI_GOOFY_SKILL_TREE).toHaveLength(12);
     const ids = new Set(CASI_GOOFY_SKILL_TREE.map((s) => s.id));
     for (const node of CASI_GOOFY_SKILL_TREE) {
@@ -37,39 +35,52 @@ describe('CASI Goofy Curriculum DAG', () => {
     }
   });
 
-  it('unlocks dependent skills only after prerequisite on-snow practice', () => {
-    expect(isSkillUnlocked('basics-stance', {})).toBe(true);
-    expect(isSkillUnlocked('basics-skating', { 'basics-stance': 'cognitive' })).toBe(false);
-    expect(isSkillUnlocked('basics-skating', { 'basics-stance': 'practicing' })).toBe(true);
+  it('cycles personal study bookmarks cleanly (unseen -> studied -> focus -> unseen)', () => {
+    expect(cycleSkillBookmarkStatus('unseen')).toBe('studied');
+    expect(cycleSkillBookmarkStatus('studied')).toBe('focus');
+    expect(cycleSkillBookmarkStatus('focus')).toBe('unseen');
+
+    expect(getSkillBookmarkStatus({}, 'basics-stance')).toBe('unseen');
+    expect(
+      getSkillBookmarkStatus({ 'basics-stance': 'focus' }, 'basics-stance'),
+    ).toBe('focus');
   });
 
-  it('computes stage progress and recommends the next highest-leverage skill', () => {
-    const emptySummaries = evaluateSkillTransfer([], ['basics-stance'], '2026-12-16');
-    expect(getRecommendedNextSkill(emptySummaries).id).toBe('basics-stance');
+  it('computes per-stage studied/focus counts and recommends focus -> unseen -> first skill', () => {
+    expect(getNextRecommendedSkill({}).id).toBe('basics-stance');
 
-    const stages = getStageProgress(emptySummaries);
-    expect(stages).toHaveLength(5);
-    expect(stages.every((s) => s.completionPct === 0)).toBe(true);
+    const emptyStages = getStageBookmarkStats({});
+    expect(emptyStages).toHaveLength(5);
+    expect(emptyStages.every((s) => s.studiedCount === 0 && s.focusCount === 0)).toBe(true);
 
-    const logs: OnSnowSessionLog[] = [
-      {
-        id: 'log-1',
-        skillId: 'basics-stance',
-        dateIso: '2026-12-14',
-        slopeType: 'flat',
-        snowCondition: 'groomed',
-        successRatePct: 80,
-        caughtEdgeCount: 0,
-        observedFaultIds: [],
-        notes: 'Good stance',
-      },
-    ];
-    const progressSummaries = evaluateSkillTransfer(logs, ['basics-stance'], '2026-12-16');
-    // basics-stance is practicing, so it stays primary focus until proficient
-    expect(getRecommendedNextSkill(progressSummaries).id).toBe('basics-stance');
-    const basicsStage = getStageProgress(progressSummaries).find((s) => s.stage === 'basics');
-    expect(basicsStage?.practicingOrAbove).toBe(1);
-    expect(basicsStage?.completionPct).toBe(33);
+    const bookmarks: Record<string, SkillBookmarkStatus> = {
+      'basics-stance': 'studied',
+      'basics-skating': 'studied',
+      'control-sideslip-heel': 'focus',
+    };
+    // Focus skill takes priority over unseen skills
+    expect(getNextRecommendedSkill(bookmarks).id).toBe('control-sideslip-heel');
+
+    const stats = getStageBookmarkStats(bookmarks);
+    const basicsStage = stats.find((s) => s.stage === 'basics');
+    const controlStage = stats.find((s) => s.stage === 'control');
+    expect(basicsStage?.studiedCount).toBe(2);
+    expect(basicsStage?.focusCount).toBe(0);
+    expect(controlStage?.focusCount).toBe(1);
+
+    // Without focus skills, recommends first unseen skill
+    expect(
+      getNextRecommendedSkill({
+        'basics-stance': 'studied',
+        'basics-skating': 'studied',
+      }).id,
+    ).toBe('basics-straight-glide');
+
+    // When all skills are studied, falls back to Skill 1
+    const allStudied = Object.fromEntries(
+      CASI_GOOFY_SKILL_TREE.map((s) => [s.id, 'studied' as const]),
+    );
+    expect(getNextRecommendedSkill(allStudied).id).toBe('basics-stance');
   });
 });
 
@@ -192,6 +203,41 @@ describe('Biomechanics Engine (Goofy Phase 1)', () => {
     expect(leaned.comEccentricity.lateralRatio).toBeGreaterThanOrEqual(-1);
     expect(leaned.comEccentricity.lateralRatio).toBeLessThanOrEqual(1);
   });
+
+  it('guards NaN/Infinity inputs, knee hyperextension, and over-squat penalty', () => {
+    const nanSim = evaluateBiomechanics({
+      slopeAngleDeg: Number.NaN,
+      comForeAft: Number.POSITIVE_INFINITY,
+      comLateral: Number.NEGATIVE_INFINITY,
+      kneeFlexion: Number.NaN,
+      hipHinge: Number.NaN,
+      edgeAngleDeg: Number.NaN,
+      torsionalTwistDeg: Number.NaN,
+      upperBodyCounterRotationDeg: Number.NaN,
+      boardHeadingDeg: Number.NaN,
+      speedMps: Number.NaN,
+    });
+    expect(Number.isFinite(nanSim.frontFootPressurePct)).toBe(true);
+    expect(Number.isFinite(nanSim.balanceScore)).toBe(true);
+    expect(Number.isFinite(nanSim.catchEdgeRisk)).toBe(true);
+    expect(Number.isFinite(nanSim.skeleton.com.x)).toBe(true);
+    expect(Object.is(nanSim.comEccentricity.foreAftRatio, -0)).toBe(false);
+
+    // Extreme heel lateral + low knee flexion must never hyperextend knee backward (z <= -0.01)
+    const extremeSim = evaluateBiomechanics({
+      ...DEFAULT_GOOFY_NEUTRAL_PARAMS,
+      kneeFlexion: 0,
+      comLateral: 1,
+      torsionalTwistDeg: 0,
+    });
+    expect(extremeSim.skeleton.rightKnee.z).toBeLessThanOrEqual(-0.01);
+    expect(extremeSim.skeleton.leftKnee.z).toBeLessThanOrEqual(-0.01);
+
+    // Over-squat penalty drops heelside-low-sit balanceScore well below 85
+    const lowSitFault = FAULT_CATALOG.find((f) => f.id === 'heelside-low-sit')!;
+    const lowSitSim = evaluateBiomechanics(lowSitFault.exampleErrorParams);
+    expect(lowSitSim.balanceScore).toBeLessThan(85);
+  });
 });
 
 describe('CASI 8-Fault Catalog & Symptom Reverse Lookup', () => {
@@ -221,290 +267,8 @@ describe('CASI 8-Fault Catalog & Symptom Reverse Lookup', () => {
     expect(multiMatches[0].fault.id).toBe('backseat-riding');
     expect(multiMatches[0].matchedSymptomIds).toHaveLength(2);
   });
-});
 
-describe('On-Snow Motor Skill Transfer Evaluation', () => {
-  it('requires retention (>=24h) and transfer (>=2 contexts) to reach mastered', () => {
-    const logs: OnSnowSessionLog[] = [
-      {
-        id: '1',
-        skillId: 'basics-stance',
-        dateIso: '2026-12-10',
-        slopeType: 'flat',
-        snowCondition: 'groomed',
-        successRatePct: 80,
-        caughtEdgeCount: 0,
-        observedFaultIds: [],
-        notes: 'Day 1 flat practice',
-      },
-      {
-        id: '2',
-        skillId: 'basics-stance',
-        dateIso: '2026-12-12',
-        slopeType: 'green-gentle',
-        snowCondition: 'groomed',
-        successRatePct: 85,
-        caughtEdgeCount: 0,
-        observedFaultIds: [],
-        notes: 'Day 3 retention + gentle slope transfer',
-      },
-    ];
-
-    const summary = evaluateSkillTransfer(logs, ['basics-stance'], '2026-12-16');
-    expect(summary['basics-stance'].mastery).toBe('mastered');
-    expect(summary['basics-stance'].retention).toBe('fresh');
-    expect(summary['basics-skating'].mastery).toBe('cognitive');
-    // Differentiate cognitive-completed vs not-yet-studied in nextActionZh
-    expect(summary['basics-skating'].nextActionZh).toContain('3D 示教');
-  });
-
-  it('generates a 3-item on-snow mission prioritizing retention refresh and pinned drills', () => {
-    const oldLogs: OnSnowSessionLog[] = [
-      {
-        id: 'old-1',
-        skillId: 'basics-stance',
-        dateIso: '2026-11-01',
-        slopeType: 'flat',
-        snowCondition: 'groomed',
-        successRatePct: 85,
-        caughtEdgeCount: 0,
-        observedFaultIds: ['stiff-legs'],
-        notes: 'Day 1',
-      },
-      {
-        id: 'old-2',
-        skillId: 'basics-stance',
-        dateIso: '2026-11-05',
-        slopeType: 'green-gentle',
-        snowCondition: 'groomed',
-        successRatePct: 90,
-        caughtEdgeCount: 0,
-        observedFaultIds: ['stiff-legs'],
-        notes: 'Day 2',
-      },
-    ];
-
-    const summaries = evaluateSkillTransfer(oldLogs, ['basics-stance', 'basics-skating'], '2026-12-16');
-    expect(summaries['basics-stance'].retention).toBe('needs-refresh');
-
-    const mission = generateOnSnowMission(
-      summaries,
-      oldLogs,
-      ['premature-edge-whip'],
-      '2026-12-16',
-    );
-    expect(mission.items).toHaveLength(3);
-    expect(mission.items[0].slot).toBe('warmup');
-    expect(mission.items[0].skillId).toBe('basics-stance');
-    expect(mission.items[1].slot).toBe('primary');
-    expect(mission.items[1].skillId).toBe('basics-skating');
-    expect(mission.items[2].slot).toBe('drill');
-    expect(mission.items[2].faultId).toBe('premature-edge-whip');
-
-    const md = formatMissionAsMarkdown(mission);
-    expect(md).toContain('CASI QuickRide 雪场实战任务单');
-    expect(md).toContain('换刃过早急甩');
-  });
-
-  it('validates imported JSON archives and rejects malformed payloads', () => {
-    const valid = validateArchivePayload({
-      logs: [
-        {
-          id: 'log-1',
-          skillId: 'basics-stance',
-          dateIso: '2026-12-15',
-          slopeType: 'flat',
-          snowCondition: 'groomed',
-          successRatePct: 80,
-          caughtEdgeCount: 0,
-          observedFaultIds: ['stiff-legs'],
-          notes: 'Solid session',
-        },
-      ],
-      cognitiveCompletedIds: ['basics-stance'],
-    });
-    expect(valid.ok).toBe(true);
-    if (valid.ok) {
-      expect(valid.data.logs).toHaveLength(1);
-    }
-
-    expect(validateArchivePayload(null).ok).toBe(false);
-    expect(validateArchivePayload({ logs: 'not-an-array', cognitiveCompletedIds: [] }).ok).toBe(false);
-    expect(
-      validateArchivePayload({
-        logs: [
-          {
-            id: 'bad-1',
-            skillId: 'non-existent-skill',
-            dateIso: '2026-12-15',
-            slopeType: 'flat',
-            snowCondition: 'groomed',
-            successRatePct: 80,
-            caughtEdgeCount: 0,
-            observedFaultIds: [],
-            notes: '',
-          },
-        ],
-        cognitiveCompletedIds: [],
-      }).ok,
-    ).toBe(false);
-    expect(
-      validateArchivePayload({
-        logs: [
-          {
-            id: 'bad-2',
-            skillId: 'basics-stance',
-            dateIso: '2026/12/15',
-            slopeType: 'flat',
-            snowCondition: 'groomed',
-            successRatePct: 120,
-            caughtEdgeCount: 0,
-            observedFaultIds: [],
-            notes: '',
-          },
-        ],
-        cognitiveCompletedIds: [],
-      }).ok,
-    ).toBe(false);
-
-    // Reject impossible calendar date like 2026-02-31
-    expect(
-      validateArchivePayload({
-        logs: [
-          {
-            id: 'bad-cal',
-            skillId: 'basics-stance',
-            dateIso: '2026-02-31',
-            slopeType: 'flat',
-            snowCondition: 'groomed',
-            successRatePct: 80,
-            caughtEdgeCount: 0,
-            observedFaultIds: [],
-            notes: '',
-          },
-        ],
-        cognitiveCompletedIds: [],
-      }).ok,
-    ).toBe(false);
-
-    // Reject duplicate log IDs
-    expect(
-      validateArchivePayload({
-        logs: [
-          {
-            id: 'dup-1',
-            skillId: 'basics-stance',
-            dateIso: '2026-12-15',
-            slopeType: 'flat',
-            snowCondition: 'groomed',
-            successRatePct: 80,
-            caughtEdgeCount: 0,
-            observedFaultIds: [],
-            notes: '',
-          },
-          {
-            id: 'dup-1',
-            skillId: 'basics-stance',
-            dateIso: '2026-12-16',
-            slopeType: 'flat',
-            snowCondition: 'groomed',
-            successRatePct: 85,
-            caughtEdgeCount: 0,
-            observedFaultIds: [],
-            notes: '',
-          },
-        ],
-        cognitiveCompletedIds: [],
-      }).ok,
-    ).toBe(false);
-
-    // Reject excessive caughtEdgeCount (> 100) and notes (> 1000 chars)
-    expect(
-      validateArchivePayload({
-        logs: [
-          {
-            id: 'cap-1',
-            skillId: 'basics-stance',
-            dateIso: '2026-12-15',
-            slopeType: 'flat',
-            snowCondition: 'groomed',
-            successRatePct: 80,
-            caughtEdgeCount: 150,
-            observedFaultIds: [],
-            notes: '',
-          },
-        ],
-        cognitiveCompletedIds: [],
-      }).ok,
-    ).toBe(false);
-
-    expect(
-      validateArchivePayload({
-        logs: [
-          {
-            id: 'cap-2',
-            skillId: 'basics-stance',
-            dateIso: '2026-12-15',
-            slopeType: 'flat',
-            snowCondition: 'groomed',
-            successRatePct: 80,
-            caughtEdgeCount: 0,
-            observedFaultIds: [],
-            notes: 'x'.repeat(1001),
-          },
-        ],
-        cognitiveCompletedIds: [],
-      }).ok,
-    ).toBe(false);
-  });
-
-  it('guards NaN/Infinity inputs, unknown skill IDs, empty summaries, and knee hyperextension', () => {
-    const nanSim = evaluateBiomechanics({
-      slopeAngleDeg: Number.NaN,
-      comForeAft: Number.POSITIVE_INFINITY,
-      comLateral: Number.NEGATIVE_INFINITY,
-      kneeFlexion: Number.NaN,
-      hipHinge: Number.NaN,
-      edgeAngleDeg: Number.NaN,
-      torsionalTwistDeg: Number.NaN,
-      upperBodyCounterRotationDeg: Number.NaN,
-      boardHeadingDeg: Number.NaN,
-      speedMps: Number.NaN,
-    });
-    expect(Number.isFinite(nanSim.frontFootPressurePct)).toBe(true);
-    expect(Number.isFinite(nanSim.balanceScore)).toBe(true);
-    expect(Number.isFinite(nanSim.catchEdgeRisk)).toBe(true);
-    expect(Number.isFinite(nanSim.skeleton.com.x)).toBe(true);
-    expect(Object.is(nanSim.comEccentricity.foreAftRatio, -0)).toBe(false);
-
-    // Unknown skill ID must not unlock
-    expect(isSkillUnlocked('unknown-skill-id', {})).toBe(false);
-    // Empty summaries falls back to first node
-    expect(getRecommendedNextSkill({}).id).toBe(CASI_GOOFY_SKILL_TREE[0].id);
-
-    // Extreme heel lateral + low knee flexion must never hyperextend knee backward (z <= -0.01)
-    const extremeSim = evaluateBiomechanics({
-      ...DEFAULT_GOOFY_NEUTRAL_PARAMS,
-      kneeFlexion: 0,
-      comLateral: 1,
-      torsionalTwistDeg: 0,
-    });
-    expect(extremeSim.skeleton.rightKnee.z).toBeLessThanOrEqual(-0.01);
-    expect(extremeSim.skeleton.leftKnee.z).toBeLessThanOrEqual(-0.01);
-
-    // Over-squat penalty drops heelside-low-sit balanceScore well below 94
-    const lowSitFault = FAULT_CATALOG.find((f) => f.id === 'heelside-low-sit')!;
-    const lowSitSim = evaluateBiomechanics(lowSitFault.exampleErrorParams);
-    expect(lowSitSim.balanceScore).toBeLessThan(85);
-  });
-
-  it('guarantees mission Slot 1 never duplicates Slot 2, bidirectional symptom/fault consistency, and zero high-severity faults on referenceParams & Falling Leaf keyframes', () => {
-    // 0-log beginner mission: Slot 1 (warmup) !== Slot 2 (primary)
-    const zeroSummaries = evaluateSkillTransfer([], ['basics-stance'], '2026-12-16');
-    const zeroMission = generateOnSnowMission(zeroSummaries, [], [], '2026-12-16');
-    expect(zeroMission.items[0].skillId).not.toBe(zeroMission.items[1].skillId);
-    expect(zeroMission.items[1].skillId).toBe('basics-stance');
-
+  it('maintains bidirectional symptom/fault consistency and zero high-severity faults on referenceParams & Falling Leaf keyframes', () => {
     // Bidirectional SYMPTOM_OPTIONS <-> FAULT_CATALOG.symptomTags consistency
     for (const sym of SYMPTOM_OPTIONS) {
       for (const fId of sym.faultIds) {
@@ -544,158 +308,38 @@ describe('On-Snow Motor Skill Transfer Evaluation', () => {
   });
 });
 
-describe('Onboarding Skill Triage & Archive Onboarding Fields', () => {
-  it('maps all 5 ability tiers to valid CASI nodes, detects unmet prerequisites, and never grants mastery', () => {
-    const emptyProgress = evaluateSkillTransfer([], ['basics-stance'], '2026-12-16');
+describe('Just-in-Time Pocket Field Aid (雪场随身口袋卡)', () => {
+  it('builds a complete pocket field-aid card for every skill in the 12-node curriculum', () => {
+    for (const skill of CASI_GOOFY_SKILL_TREE) {
+      const card = buildPocketFieldAid(skill.id);
+      expect(card.skillId).toBe(skill.id);
+      expect(card.mantraZh).toBe(skill.externalFocusCue);
+      expect(card.actionableCues).toHaveLength(3);
+      expect(card.actionableCues.every((c) => c.length > 0)).toBe(true);
+      expect(card.redLine.faultId).toBe(skill.relatedFaultIds[0]);
+      expect(card.redLine.titleZh.length).toBeGreaterThan(0);
 
-    const brandNew = evaluateOnboardingTriage(
-      {
-        abilityLevel: 'brand-new',
-        comfortSlope: 'flat-magic-carpet',
-        mainLeak: 'balance-and-stance',
-      },
-      emptyProgress,
-    );
-    expect(brandNew.recommendedSkillId).toBe('basics-stance');
-    expect(brandNew.unmetPrerequisiteIds).toEqual([]);
-    expect(brandNew.rationaleZh.length).toBeGreaterThan(10);
-
-    const oneFoot = evaluateOnboardingTriage(
-      {
-        abilityLevel: 'one-foot-gliding',
-        comfortSlope: 'green-gentle',
-        mainLeak: 'edge-control-catch',
-      },
-      emptyProgress,
-    );
-    expect(oneFoot.recommendedSkillId).toBe('sliding-j-turn-heel');
-    expect(oneFoot.unmetPrerequisiteIds).toContain('basics-straight-glide');
-
-    const sideslip = evaluateOnboardingTriage(
-      {
-        abilityLevel: 'sideslipping',
-        comfortSlope: 'green-gentle',
-        mainLeak: 'edge-control-catch',
-      },
-      emptyProgress,
-    );
-    expect(sideslip.recommendedSkillId).toBe('control-sideslip-toe');
-    expect(sideslip.unmetPrerequisiteIds).toContain('sliding-j-turn-toe');
-
-    const fallingLeaf = evaluateOnboardingTriage(
-      {
-        abilityLevel: 'falling-leaf',
-        comfortSlope: 'green-gentle',
-        mainLeak: 'heel-to-toe-transition',
-      },
-      emptyProgress,
-    );
-    expect(fallingLeaf.recommendedSkillId).toBe('turning-garland');
-    expect(fallingLeaf.unmetPrerequisiteIds).toEqual([
-      'control-pendulum-heel',
-      'control-pendulum-toe',
-    ]);
-
-    const linking = evaluateOnboardingTriage(
-      {
-        abilityLevel: 'linking-turns',
-        comfortSlope: 'blue-intermediate',
-        mainLeak: 'speed-and-rhythm',
-      },
-      emptyProgress,
-    );
-    expect(linking.recommendedSkillId).toBe('flow-linked-s-turns');
-    expect(linking.unmetPrerequisiteIds).toContain('turning-novice-c-turn');
-
-    // Never mutates or grants mastery in progressBySkillId
-    expect(emptyProgress['flow-linked-s-turns'].mastery).toBe('locked');
-    expect(emptyProgress['turning-garland'].mastery).toBe('locked');
-  });
-
-  it('clears unmet prerequisites when prerequisites have real on-snow practice', () => {
-    const logs: OnSnowSessionLog[] = [
-      {
-        id: 'log-prereq-1',
-        skillId: 'basics-stance',
-        dateIso: '2026-12-12',
-        slopeType: 'flat',
-        snowCondition: 'groomed',
-        successRatePct: 85,
-        caughtEdgeCount: 0,
-        observedFaultIds: [],
-        notes: 'ok',
-      },
-      {
-        id: 'log-prereq-2',
-        skillId: 'basics-skating',
-        dateIso: '2026-12-13',
-        slopeType: 'flat',
-        snowCondition: 'groomed',
-        successRatePct: 80,
-        caughtEdgeCount: 0,
-        observedFaultIds: [],
-        notes: 'ok',
-      },
-      {
-        id: 'log-prereq-3',
-        skillId: 'basics-straight-glide',
-        dateIso: '2026-12-14',
-        slopeType: 'green-gentle',
-        snowCondition: 'groomed',
-        successRatePct: 80,
-        caughtEdgeCount: 0,
-        observedFaultIds: [],
-        notes: 'ok',
-      },
-    ];
-    const progress = evaluateSkillTransfer(logs, ['basics-stance'], '2026-12-16');
-    const result = evaluateOnboardingTriage(
-      {
-        abilityLevel: 'one-foot-gliding',
-        comfortSlope: 'green-gentle',
-        mainLeak: 'edge-control-catch',
-      },
-      progress,
-    );
-    expect(result.recommendedSkillId).toBe('sliding-j-turn-heel');
-    expect(result.unmetPrerequisiteIds).toEqual([]);
-  });
-
-  it('validates onboardingCompleted and onboardingRecommendedSkillId in JSON archives', () => {
-    const okWithOnboarding = validateArchivePayload({
-      logs: [],
-      cognitiveCompletedIds: ['basics-stance'],
-      onboardingCompleted: true,
-      onboardingRecommendedSkillId: 'turning-garland',
-    });
-    expect(okWithOnboarding.ok).toBe(true);
-    if (okWithOnboarding.ok) {
-      expect(okWithOnboarding.data.onboardingCompleted).toBe(true);
-      expect(okWithOnboarding.data.onboardingRecommendedSkillId).toBe('turning-garland');
+      // The redLine's errorParams must trigger its corresponding fault
+      const fault = FAULT_CATALOG.find((f) => f.id === card.redLine.faultId)!;
+      const sim = evaluateBiomechanics(card.redLine.errorParams);
+      expect(fault.detect(card.redLine.errorParams, sim)).toBe(true);
     }
 
-    const okNullSkill = validateArchivePayload({
-      logs: [],
-      cognitiveCompletedIds: [],
-      onboardingCompleted: false,
-      onboardingRecommendedSkillId: null,
-    });
-    expect(okNullSkill.ok).toBe(true);
+    // Unknown skill ID safely falls back to Skill 1
+    expect(buildPocketFieldAid('non-existent').skillId).toBe('basics-stance');
+  });
 
-    expect(
-      validateArchivePayload({
-        logs: [],
-        cognitiveCompletedIds: [],
-        onboardingCompleted: 'yes',
-      }).ok,
-    ).toBe(false);
+  it('formats the pocket card cleanly as copyable text with optional personal note', () => {
+    const card = buildPocketFieldAid('turning-novice-c-turn');
+    const textWithoutNote = formatPocketFieldAidAsText(card);
+    expect(textWithoutNote).toContain('雪场随身口袋卡');
+    expect(textWithoutNote).toContain(card.titleZh);
+    expect(textWithoutNote).toContain(card.mantraZh);
+    expect(textWithoutNote).toContain(card.redLine.titleZh);
+    expect(textWithoutNote).not.toContain('我的随手记');
 
-    expect(
-      validateArchivePayload({
-        logs: [],
-        cognitiveCompletedIds: [],
-        onboardingRecommendedSkillId: 'invalid-node-id',
-      }).ok,
-    ).toBe(false);
+    const textWithNote = formatPocketFieldAidAsText(card, '右脚先放平再换刃');
+    expect(textWithNote).toContain('我的随手记');
+    expect(textWithNote).toContain('右脚先放平再换刃');
   });
 });

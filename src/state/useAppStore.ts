@@ -1,39 +1,56 @@
 import { create } from 'zustand';
 import { interpolateSkillKeyframes } from '@/domain/biomechanicsEngine';
-import { CASI_GOOFY_SKILL_TREE, getSkillById } from '@/domain/casiGoofyCurriculum';
-import { evaluateOnboardingTriage } from '@/domain/onboardingTriage';
+import {
+  CASI_GOOFY_SKILL_TREE,
+  SKILL_BY_ID,
+  cycleSkillBookmarkStatus,
+  getSkillBookmarkStatus,
+  getSkillById,
+} from '@/domain/casiGoofyCurriculum';
 import type {
   AppModuleId,
-  ArchivePayload,
   BiomechControlParams,
   CompareMode,
-  OnSnowSessionLog,
-  OnboardingTriageInput,
-  OnboardingTriageResult,
   PlaybackSpeed,
-  SkillTransferSummary,
+  SkillBookmarkStatus,
 } from '@/domain/types';
 
 export type CameraPreset = 'threeQuarter' | 'frontNose' | 'rearTail' | 'topDown' | 'sideToe';
 
-const STORAGE_KEY = 'ski-tutorial:goofy-v1';
+const STORAGE_KEY = 'ski-tutorial:goofy-v2';
 const initialSkill = CASI_GOOFY_SKILL_TREE[0];
 
 interface PersistedState {
-  logs: OnSnowSessionLog[];
-  cognitiveCompletedIds: string[];
-  pinnedDrillFaultIds: string[];
-  onboardingCompleted: boolean;
-  onboardingRecommendedSkillId: string | null;
+  skillBookmarks: Record<string, SkillBookmarkStatus>;
+  skillNotes: Record<string, string>;
 }
 
 const DEFAULT_PERSISTED: PersistedState = {
-  logs: [],
-  cognitiveCompletedIds: [initialSkill.id],
-  pinnedDrillFaultIds: [],
-  onboardingCompleted: false,
-  onboardingRecommendedSkillId: null,
+  skillBookmarks: {},
+  skillNotes: {},
 };
+
+function sanitizeBookmarks(raw: unknown): Record<string, SkillBookmarkStatus> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, SkillBookmarkStatus> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (SKILL_BY_ID.has(key) && (val === 'studied' || val === 'focus')) {
+      result[key] = val;
+    }
+  }
+  return result;
+}
+
+function sanitizeNotes(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, string> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (SKILL_BY_ID.has(key) && typeof val === 'string' && val.length > 0) {
+      result[key] = val.slice(0, 1000);
+    }
+  }
+  return result;
+}
 
 function loadPersisted(): PersistedState {
   if (typeof window === 'undefined') {
@@ -43,25 +60,9 @@ function loadPersisted(): PersistedState {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_PERSISTED };
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
-    const logs = Array.isArray(parsed.logs) ? parsed.logs : [];
-    const onboardingCompleted =
-      typeof parsed.onboardingCompleted === 'boolean'
-        ? parsed.onboardingCompleted
-        : logs.length > 0;
-    const onboardingRecommendedSkillId =
-      typeof parsed.onboardingRecommendedSkillId === 'string'
-        ? parsed.onboardingRecommendedSkillId
-        : null;
     return {
-      logs,
-      cognitiveCompletedIds: Array.isArray(parsed.cognitiveCompletedIds)
-        ? parsed.cognitiveCompletedIds
-        : [...DEFAULT_PERSISTED.cognitiveCompletedIds],
-      pinnedDrillFaultIds: Array.isArray(parsed.pinnedDrillFaultIds)
-        ? parsed.pinnedDrillFaultIds
-        : [],
-      onboardingCompleted,
-      onboardingRecommendedSkillId,
+      skillBookmarks: sanitizeBookmarks(parsed.skillBookmarks),
+      skillNotes: sanitizeNotes(parsed.skillNotes),
     };
   } catch {
     return { ...DEFAULT_PERSISTED };
@@ -74,7 +75,7 @@ function savePersisted(state: PersistedState): string | null {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     return null;
   } catch {
-    return '本地存储空间不足或被浏览器拦截，最新训练记录尚未写入浏览器缓存，请及时导出 JSON 备份。';
+    return '本地存储空间不足或被浏览器拦截，学习标记与随手记暂仅保存在当前会话中。';
   }
 }
 
@@ -91,11 +92,8 @@ export interface AppState {
   isPlaying: boolean;
   playbackSpeed: PlaybackSpeed;
   loopPlayback: boolean;
-  logs: OnSnowSessionLog[];
-  cognitiveCompletedIds: string[];
-  pinnedDrillFaultIds: string[];
-  onboardingCompleted: boolean;
-  onboardingRecommendedSkillId: string | null;
+  skillBookmarks: Record<string, SkillBookmarkStatus>;
+  skillNotes: Record<string, string>;
   storageError: string | null;
 
   setActiveModule: (mod: AppModuleId) => void;
@@ -114,18 +112,9 @@ export interface AppState {
   setIsPlaying: (playing: boolean) => void;
   setPlaybackSpeed: (speed: PlaybackSpeed) => void;
   setLoopPlayback: (loop: boolean) => void;
-  addOnSnowLog: (log: Omit<OnSnowSessionLog, 'id'>) => void;
-  updateOnSnowLog: (logId: string, patch: Partial<Omit<OnSnowSessionLog, 'id'>>) => void;
-  deleteOnSnowLog: (logId: string) => void;
-  markCognitiveCompleted: (skillId: string) => void;
-  togglePinFault: (faultId: string) => void;
-  importArchive: (payload: ArchivePayload) => void;
-  completeOnboardingTriage: (
-    input: OnboardingTriageInput,
-    progressBySkillId?: Record<string, SkillTransferSummary>,
-  ) => OnboardingTriageResult;
-  skipOnboardingTriage: () => void;
-  resetOnboardingTriage: () => void;
+  setSkillBookmark: (skillId: string, status: SkillBookmarkStatus) => void;
+  cycleSkillBookmark: (skillId: string) => void;
+  setSkillNote: (skillId: string, note: string) => void;
   dismissStorageError: () => void;
 }
 
@@ -144,11 +133,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   isPlaying: false,
   playbackSpeed: 0.5,
   loopPlayback: true,
-  logs: initialPersisted.logs,
-  cognitiveCompletedIds: initialPersisted.cognitiveCompletedIds,
-  pinnedDrillFaultIds: initialPersisted.pinnedDrillFaultIds,
-  onboardingCompleted: initialPersisted.onboardingCompleted,
-  onboardingRecommendedSkillId: initialPersisted.onboardingRecommendedSkillId,
+  skillBookmarks: initialPersisted.skillBookmarks,
+  skillNotes: initialPersisted.skillNotes,
   storageError: null,
 
   setActiveModule: (activeModule) =>
@@ -227,177 +213,42 @@ export const useAppStore = create<AppState>((set, get) => ({
   setPlaybackSpeed: (playbackSpeed) => set({ playbackSpeed }),
   setLoopPlayback: (loopPlayback) => set({ loopPlayback }),
 
-  addOnSnowLog: (entry) => {
-    const nextLog: OnSnowSessionLog = {
-      ...entry,
-      successRatePct: Math.round(clamp(entry.successRatePct, 0, 100)),
-      caughtEdgeCount: Math.round(clamp(entry.caughtEdgeCount, 0, 30)),
-      id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    };
+  setSkillBookmark: (skillId, status) => {
+    if (!SKILL_BY_ID.has(skillId)) return;
     const s = get();
-    const nextLogs = [...s.logs, nextLog];
+    const nextBookmarks = { ...s.skillBookmarks };
+    if (status === 'unseen') {
+      delete nextBookmarks[skillId];
+    } else {
+      nextBookmarks[skillId] = status;
+    }
     const storageError = savePersisted({
-      logs: nextLogs,
-      cognitiveCompletedIds: s.cognitiveCompletedIds,
-      pinnedDrillFaultIds: s.pinnedDrillFaultIds,
-      onboardingCompleted: s.onboardingCompleted,
-      onboardingRecommendedSkillId: s.onboardingRecommendedSkillId,
+      skillBookmarks: nextBookmarks,
+      skillNotes: s.skillNotes,
     });
-    set({ logs: nextLogs, storageError });
+    set({ skillBookmarks: nextBookmarks, storageError });
   },
 
-  updateOnSnowLog: (logId, patch) => {
-    const s = get();
-    const index = s.logs.findIndex((l) => l.id === logId);
-    if (index === -1) return;
-    const prev = s.logs[index];
-    const updated: OnSnowSessionLog = {
-      ...prev,
-      ...patch,
-      id: prev.id,
-      successRatePct:
-        patch.successRatePct !== undefined
-          ? Math.round(clamp(patch.successRatePct, 0, 100))
-          : prev.successRatePct,
-      caughtEdgeCount:
-        patch.caughtEdgeCount !== undefined
-          ? Math.round(clamp(patch.caughtEdgeCount, 0, 30))
-          : prev.caughtEdgeCount,
-    };
-    const nextLogs = s.logs.map((l, idx) => (idx === index ? updated : l));
-    const storageError = savePersisted({
-      logs: nextLogs,
-      cognitiveCompletedIds: s.cognitiveCompletedIds,
-      pinnedDrillFaultIds: s.pinnedDrillFaultIds,
-      onboardingCompleted: s.onboardingCompleted,
-      onboardingRecommendedSkillId: s.onboardingRecommendedSkillId,
-    });
-    set({ logs: nextLogs, storageError });
+  cycleSkillBookmark: (skillId) => {
+    const current = getSkillBookmarkStatus(get().skillBookmarks, skillId);
+    get().setSkillBookmark(skillId, cycleSkillBookmarkStatus(current));
   },
 
-  deleteOnSnowLog: (logId) => {
+  setSkillNote: (skillId, note) => {
+    if (!SKILL_BY_ID.has(skillId)) return;
     const s = get();
-    if (!s.logs.some((l) => l.id === logId)) return;
-    const nextLogs = s.logs.filter((l) => l.id !== logId);
+    const trimmed = note.slice(0, 1000);
+    const nextNotes = { ...s.skillNotes };
+    if (trimmed.length === 0) {
+      delete nextNotes[skillId];
+    } else {
+      nextNotes[skillId] = trimmed;
+    }
     const storageError = savePersisted({
-      logs: nextLogs,
-      cognitiveCompletedIds: s.cognitiveCompletedIds,
-      pinnedDrillFaultIds: s.pinnedDrillFaultIds,
-      onboardingCompleted: s.onboardingCompleted,
-      onboardingRecommendedSkillId: s.onboardingRecommendedSkillId,
+      skillBookmarks: s.skillBookmarks,
+      skillNotes: nextNotes,
     });
-    set({ logs: nextLogs, storageError });
-  },
-
-  markCognitiveCompleted: (skillId) => {
-    const s = get();
-    if (s.cognitiveCompletedIds.includes(skillId)) return;
-    const next = [...s.cognitiveCompletedIds, skillId];
-    const storageError = savePersisted({
-      logs: s.logs,
-      cognitiveCompletedIds: next,
-      pinnedDrillFaultIds: s.pinnedDrillFaultIds,
-      onboardingCompleted: s.onboardingCompleted,
-      onboardingRecommendedSkillId: s.onboardingRecommendedSkillId,
-    });
-    set({ cognitiveCompletedIds: next, storageError });
-  },
-
-  togglePinFault: (faultId) => {
-    const s = get();
-    const existing = s.pinnedDrillFaultIds;
-    const next = existing.includes(faultId)
-      ? existing.filter((id) => id !== faultId)
-      : [faultId, ...existing];
-    const storageError = savePersisted({
-      logs: s.logs,
-      cognitiveCompletedIds: s.cognitiveCompletedIds,
-      pinnedDrillFaultIds: next,
-      onboardingCompleted: s.onboardingCompleted,
-      onboardingRecommendedSkillId: s.onboardingRecommendedSkillId,
-    });
-    set({ pinnedDrillFaultIds: next, storageError });
-  },
-
-  importArchive: (payload) => {
-    const s = get();
-    const onboardingCompleted =
-      payload.onboardingCompleted !== undefined
-        ? payload.onboardingCompleted
-        : payload.logs.length > 0
-          ? true
-          : s.onboardingCompleted;
-    const onboardingRecommendedSkillId =
-      payload.onboardingRecommendedSkillId !== undefined
-        ? payload.onboardingRecommendedSkillId
-        : s.onboardingRecommendedSkillId;
-    const storageError = savePersisted({
-      logs: payload.logs,
-      cognitiveCompletedIds: payload.cognitiveCompletedIds,
-      pinnedDrillFaultIds: s.pinnedDrillFaultIds,
-      onboardingCompleted,
-      onboardingRecommendedSkillId,
-    });
-    set({
-      logs: payload.logs,
-      cognitiveCompletedIds: payload.cognitiveCompletedIds,
-      onboardingCompleted,
-      onboardingRecommendedSkillId,
-      storageError,
-    });
-  },
-
-  completeOnboardingTriage: (input, progressBySkillId) => {
-    const result = evaluateOnboardingTriage(input, progressBySkillId);
-    const s = get();
-    const skill = getSkillById(result.recommendedSkillId);
-    const storageError = savePersisted({
-      logs: s.logs,
-      cognitiveCompletedIds: s.cognitiveCompletedIds,
-      pinnedDrillFaultIds: s.pinnedDrillFaultIds,
-      onboardingCompleted: true,
-      onboardingRecommendedSkillId: result.recommendedSkillId,
-    });
-    set({
-      onboardingCompleted: true,
-      onboardingRecommendedSkillId: result.recommendedSkillId,
-      selectedSkillId: skill.id,
-      params: interpolateSkillKeyframes(skill, 0).params,
-      previewErrorParams: null,
-      compareMode: 'standard',
-      timelineT: 0,
-      isPlaying: false,
-      storageError,
-    });
-    return result;
-  },
-
-  skipOnboardingTriage: () => {
-    const s = get();
-    const storageError = savePersisted({
-      logs: s.logs,
-      cognitiveCompletedIds: s.cognitiveCompletedIds,
-      pinnedDrillFaultIds: s.pinnedDrillFaultIds,
-      onboardingCompleted: true,
-      onboardingRecommendedSkillId: s.onboardingRecommendedSkillId,
-    });
-    set({ onboardingCompleted: true, storageError });
-  },
-
-  resetOnboardingTriage: () => {
-    const s = get();
-    const storageError = savePersisted({
-      logs: s.logs,
-      cognitiveCompletedIds: s.cognitiveCompletedIds,
-      pinnedDrillFaultIds: s.pinnedDrillFaultIds,
-      onboardingCompleted: false,
-      onboardingRecommendedSkillId: null,
-    });
-    set({
-      onboardingCompleted: false,
-      onboardingRecommendedSkillId: null,
-      storageError,
-    });
+    set({ skillNotes: nextNotes, storageError });
   },
 
   dismissStorageError: () => set({ storageError: null }),

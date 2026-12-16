@@ -2,8 +2,6 @@ import { useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
-  BookmarkCheck,
-  BookmarkPlus,
   CheckCircle2,
   Columns2,
   Eye,
@@ -49,9 +47,7 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
 
   const selectedSkillId = useAppStore((s) => s.selectedSkillId);
   const setActiveModule = useAppStore((s) => s.setActiveModule);
-  const pinnedDrillFaultIds = useAppStore((s) => s.pinnedDrillFaultIds);
   const compareMode = useAppStore((s) => s.compareMode);
-  const togglePinFault = useAppStore((s) => s.togglePinFault);
   const setPreviewErrorParams = useAppStore((s) => s.setPreviewErrorParams);
   const setCompareMode = useAppStore((s) => s.setCompareMode);
   const resetParamsToSkill = useAppStore((s) => s.resetParamsToSkill);
@@ -201,8 +197,6 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
               <FaultCard
                 key={fault.id}
                 fault={fault}
-                pinned={pinnedDrillFaultIds.includes(fault.id)}
-                onTogglePin={() => togglePinFault(fault.id)}
                 onShowCorrect={showCorrectPose}
               />
             ))
@@ -283,8 +277,6 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
                   </div>
                   <FaultCard
                     fault={m.fault}
-                    pinned={pinnedDrillFaultIds.includes(m.fault.id)}
-                    onTogglePin={() => togglePinFault(m.fault.id)}
                     onReproduce={() => reproduceFaultIn3D(m.fault)}
                     onShowCorrect={showCorrectPose}
                   />
@@ -300,14 +292,10 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
 
 function FaultCard({
   fault,
-  pinned,
-  onTogglePin,
   onReproduce,
   onShowCorrect,
 }: {
   fault: FaultDefinition;
-  pinned: boolean;
-  onTogglePin: () => void;
   onReproduce?: () => void;
   onShowCorrect: () => void;
 }) {
@@ -315,39 +303,15 @@ function FaultCard({
 
   return (
     <div className="space-y-2 rounded-xl border border-rose-500/40 bg-slate-900/75 p-3.5 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${sev.className}`}>
-            {fault.severity === 'high' && (
-              <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-            )}
-            {sev.label}
-          </span>
-          <span className="font-semibold text-slate-100">{fault.titleZh}</span>
-          <span className="text-[11px] text-slate-300">{fault.titleEn}</span>
-        </div>
-        <button
-          type="button"
-          aria-pressed={pinned}
-          onClick={onTogglePin}
-          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-            pinned
-              ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-              : 'border-slate-600 bg-slate-950/60 text-slate-200 hover:border-sky-400'
-          }`}
-        >
-          {pinned ? (
-            <>
-              <BookmarkCheck className="h-3.5 w-3.5" />
-              已加入雪场任务单
-            </>
-          ) : (
-            <>
-              <BookmarkPlus className="h-3.5 w-3.5" />
-              加入雪场任务单
-            </>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${sev.className}`}>
+          {fault.severity === 'high' && (
+            <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
           )}
-        </button>
+          {sev.label}
+        </span>
+        <span className="font-semibold text-slate-100">{fault.titleZh}</span>
+        <span className="text-[11px] text-slate-300">{fault.titleEn}</span>
       </div>
 
       {/* Distinct KP & KR Badges */}

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import {
+  Bookmark,
   CheckCircle2,
   Columns2,
+  Flame,
   Pause,
   Play,
   Repeat,
@@ -9,8 +11,8 @@ import {
   SkipForward,
 } from 'lucide-react';
 import { interpolateSkillKeyframes } from '@/domain/biomechanicsEngine';
-import { getSkillById } from '@/domain/casiGoofyCurriculum';
-import type { CompareMode, PlaybackSpeed } from '@/domain/types';
+import { getSkillBookmarkStatus, getSkillById } from '@/domain/casiGoofyCurriculum';
+import type { CompareMode, PlaybackSpeed, SkillBookmarkStatus } from '@/domain/types';
 import { useAppStore } from '@/state/useAppStore';
 
 const SPEED_OPTIONS: PlaybackSpeed[] = [0.25, 0.5, 1];
@@ -28,21 +30,21 @@ export function Lesson3DPanel() {
   const playbackSpeed = useAppStore((s) => s.playbackSpeed);
   const loopPlayback = useAppStore((s) => s.loopPlayback);
   const compareMode = useAppStore((s) => s.compareMode);
-  const cognitiveCompletedIds = useAppStore((s) => s.cognitiveCompletedIds);
+  const skillBookmarks = useAppStore((s) => s.skillBookmarks);
 
   const setTimelineT = useAppStore((s) => s.setTimelineT);
   const setIsPlaying = useAppStore((s) => s.setIsPlaying);
   const setPlaybackSpeed = useAppStore((s) => s.setPlaybackSpeed);
   const setLoopPlayback = useAppStore((s) => s.setLoopPlayback);
   const setCompareMode = useAppStore((s) => s.setCompareMode);
-  const markCognitiveCompleted = useAppStore((s) => s.markCognitiveCompleted);
+  const setSkillBookmark = useAppStore((s) => s.setSkillBookmark);
 
   const skill = useMemo(() => getSkillById(selectedSkillId), [selectedSkillId]);
   const interpolated = useMemo(
     () => interpolateSkillKeyframes(skill, timelineT),
     [skill, timelineT],
   );
-  const hasCognitive = cognitiveCompletedIds.includes(skill.id);
+  const bookmarkStatus = getSkillBookmarkStatus(skillBookmarks, skill.id);
 
   // Smooth requestAnimationFrame timeline driver when playing
   const lastTsRef = useRef<number | null>(null);
@@ -309,27 +311,46 @@ export function Lesson3DPanel() {
         </div>
       </div>
 
-      {/* Cognitive Study Confirmation (Never upgrades on-snow mastery) */}
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-950/60 p-3">
+      {/* Lightweight Personal Study Bookmark Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-white/10 bg-slate-950/60 p-3">
         <div className="text-xs text-slate-300">
-          <div className="font-medium text-slate-100">认知预习打卡（仅记录已看懂要领）</div>
-          <div className="text-[11px] text-slate-400">
-            注：观看 3D 不会升级雪场掌握度，需上雪实操复盘解锁。
+          <div className="font-medium text-slate-100">个人学习标记</div>
+          <div className="text-[11px] text-slate-300">
+            随手记录本节学习状态，方便回看与上雪前重点复习。
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => markCognitiveCompleted(skill.id)}
-          disabled={hasCognitive}
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-            hasCognitive
-              ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-              : 'bg-slate-800 text-slate-100 hover:bg-slate-700'
-          }`}
+        <div
+          className="flex items-center gap-1 rounded-lg border border-white/10 bg-slate-900/80 p-0.5"
+          role="group"
+          aria-label={`设置「${skill.titleZh}」学习标记`}
         >
-          <CheckCircle2 className="h-3.5 w-3.5" />
-          {hasCognitive ? '已完成认知' : '标记已理解'}
-        </button>
+          {(
+            [
+              { id: 'unseen', label: '未看', icon: Bookmark, activeClass: 'border-slate-500 bg-slate-700/80 text-white' },
+              { id: 'studied', label: '已学', icon: CheckCircle2, activeClass: 'border-emerald-400 bg-emerald-500/20 text-emerald-200' },
+              { id: 'focus', label: '重点练', icon: Flame, activeClass: 'border-amber-400 bg-amber-500/20 text-amber-200' },
+            ] as { id: SkillBookmarkStatus; label: string; icon: typeof Bookmark; activeClass: string }[]
+          ).map((opt) => {
+            const Icon = opt.icon;
+            const active = bookmarkStatus === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSkillBookmark(skill.id, opt.id)}
+                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                  active
+                    ? opt.activeClass
+                    : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
+                }`}
+              >
+                <Icon className="h-3 w-3" aria-hidden="true" />
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

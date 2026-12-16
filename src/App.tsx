@@ -16,7 +16,6 @@ import {
 import { evaluateBiomechanics } from '@/domain/biomechanicsEngine';
 import { getSkillById } from '@/domain/casiGoofyCurriculum';
 import { diagnoseFaults } from '@/domain/faultCatalog';
-import { evaluateSkillTransfer } from '@/domain/transferEvaluation';
 import type { AppModuleId } from '@/domain/types';
 import { BiomechLabPanel } from '@/features/biomechLab/BiomechLabPanel';
 import { CurriculumPanel } from '@/features/curriculum/CurriculumPanel';
@@ -41,7 +40,7 @@ const NAV_MODULES: {
   { id: 'lesson3d', label: '2. 3D示教', shortLabel: '3D示教', icon: Eye },
   { id: 'biomechLab', label: '3. 实验室', shortLabel: '实验室', icon: Sliders },
   { id: 'diagnostics', label: '4. 诊断', shortLabel: '诊断', icon: AlertTriangle },
-  { id: 'transfer', label: '5. 雪场迁移', shortLabel: '雪场', icon: Mountain },
+  { id: 'transfer', label: '5. 口袋卡', shortLabel: '口袋卡', icon: Mountain },
 ];
 
 const CAMERA_OPTIONS: { id: CameraPreset; label: string }[] = [
@@ -62,8 +61,6 @@ export function App() {
   const showSkeletonOverlay = useAppStore((s) => s.showSkeletonOverlay);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
   const cameraResetSeq = useAppStore((s) => s.cameraResetSeq);
-  const logs = useAppStore((s) => s.logs);
-  const cognitiveCompletedIds = useAppStore((s) => s.cognitiveCompletedIds);
   const storageError = useAppStore((s) => s.storageError);
 
   const setActiveModule = useAppStore((s) => s.setActiveModule);
@@ -104,12 +101,6 @@ export function App() {
   const liveFaults = useMemo(
     () => diagnoseFaults(activeParams, simulation),
     [activeParams, simulation],
-  );
-
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
-  const transferSummaries = useMemo(
-    () => evaluateSkillTransfer(logs, cognitiveCompletedIds, todayIso),
-    [logs, cognitiveCompletedIds, todayIso],
   );
 
   const collapseStageOnMobile =
@@ -202,26 +193,14 @@ export function App() {
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
             <span>{storageError}</span>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveModule('transfer');
-                if (!drawerOpen) setDrawerOpen(true);
-              }}
-              className="rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-semibold text-slate-950 transition hover:bg-amber-300"
-            >
-              导出 JSON 备份
-            </button>
-            <button
-              type="button"
-              onClick={dismissStorageError}
-              aria-label="关闭存储警告"
-              className="rounded-lg p-1 text-amber-200 hover:bg-amber-800/60"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={dismissStorageError}
+            aria-label="关闭存储警告"
+            className="rounded-lg p-1 text-amber-200 hover:bg-amber-800/60"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
       )}
 
@@ -504,9 +483,7 @@ export function App() {
               : 'lg:pointer-events-none lg:translate-x-8 lg:opacity-0'
           }`}
         >
-          {activeModule === 'curriculum' && (
-            <CurriculumPanel transferSummaries={transferSummaries} />
-          )}
+          {activeModule === 'curriculum' && <CurriculumPanel />}
           {activeModule === 'lesson3d' && <Lesson3DPanel />}
           {activeModule === 'biomechLab' && (
             <BiomechLabPanel
@@ -517,12 +494,7 @@ export function App() {
           {activeModule === 'diagnostics' && (
             <DiagnosticsPanel liveFaults={liveFaults} />
           )}
-          {activeModule === 'transfer' && (
-            <TransferPanel
-              transferSummaries={transferSummaries}
-              todayIso={todayIso}
-            />
-          )}
+          {activeModule === 'transfer' && <TransferPanel />}
         </aside>
       </main>
 

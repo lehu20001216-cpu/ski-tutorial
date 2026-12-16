@@ -7,14 +7,7 @@ export type AppModuleId =
 
 export type CasiStageId = 'basics' | 'sliding' | 'control' | 'turning' | 'flow';
 
-export type SkillMasteryLevel =
-  | 'locked'
-  | 'cognitive'
-  | 'practicing'
-  | 'proficient'
-  | 'mastered';
-
-export type RetentionStatus = 'fresh' | 'fading' | 'needs-refresh' | 'untested';
+export type SkillBookmarkStatus = 'unseen' | 'studied' | 'focus';
 
 export type CompareMode = 'standard' | 'error' | 'sideBySide';
 
@@ -157,13 +150,12 @@ export interface SkillNode {
   relatedFaultIds: string[];
 }
 
-export interface StageProgress {
+export interface StageBookmarkStats {
   stage: CasiStageId;
   stageLabel: string;
   total: number;
-  practicingOrAbove: number;
-  mastered: number;
-  completionPct: number;
+  studiedCount: number;
+  focusCount: number;
 }
 
 export type FaultSeverity = 'low' | 'medium' | 'high';
@@ -203,89 +195,28 @@ export interface SymptomMatchResult {
   score: number;
 }
 
-export type SlopeType = 'flat' | 'green-gentle' | 'green-standard' | 'blue';
-export type SnowCondition = 'groomed' | 'icy' | 'slush' | 'powder';
-
-export interface OnSnowSessionLog {
-  id: string;
-  skillId: string;
-  /** ISO date string e.g. 2026-12-16 */
-  dateIso: string;
-  slopeType: SlopeType;
-  snowCondition: SnowCondition;
-  /** Self-reported success rate [0..100] */
-  successRatePct: number;
-  caughtEdgeCount: number;
-  observedFaultIds: string[];
-  notes: string;
-}
-
-export interface SkillTransferSummary {
-  skillId: string;
-  mastery: SkillMasteryLevel;
-  retention: RetentionStatus;
-  sessionCount: number;
-  latestSuccessRatePct: number | null;
-  daysSinceLastPractice: number | null;
-  nextActionZh: string;
-}
-
-export interface MissionItem {
-  slot: 'warmup' | 'primary' | 'drill';
-  slotLabelZh: string;
+export interface PocketFieldAidRedLine {
+  faultId: string;
   titleZh: string;
-  subtitleZh: string;
-  cueZh: string;
-  krTargetZh: string;
-  skillId?: string;
-  faultId?: string;
+  titleEn: string;
+  kpWarningZh: string;
+  krRiskZh: string;
+  correctiveDrillZh: string;
+  errorParams: BiomechControlParams;
 }
 
-export interface OnSnowMission {
-  generatedForDateIso: string;
-  items: [MissionItem, MissionItem, MissionItem];
+export interface PocketFieldAid {
+  skillId: string;
+  stageLabel: string;
+  titleZh: string;
+  titleEn: string;
+  recommendedSlopeDeg: [number, number];
+  /** 1. Core External-Focus Mantra */
+  mantraZh: string;
+  /** 2. 3 Actionable On-Snow Cues derived from keyframes & biomechanics */
+  actionableCues: [string, string, string];
+  /** 3. 1 Catch-Edge Red Line derived from the skill's primary associated fault */
+  redLine: PocketFieldAidRedLine;
+  /** Observable KR target for self-check on snow */
+  krGoalZh: string;
 }
-
-export type SkillProgressSummary = SkillTransferSummary;
-
-export type OnboardingAbilityLevel =
-  | 'brand-new'
-  | 'one-foot-gliding'
-  | 'sideslipping'
-  | 'falling-leaf'
-  | 'linking-turns';
-
-export type OnboardingComfortSlope =
-  | 'flat-magic-carpet'
-  | 'green-gentle'
-  | 'blue-intermediate';
-
-export type OnboardingMainLeak =
-  | 'balance-and-stance'
-  | 'edge-control-catch'
-  | 'heel-to-toe-transition'
-  | 'speed-and-rhythm';
-
-export interface OnboardingTriageInput {
-  abilityLevel: OnboardingAbilityLevel;
-  comfortSlope: OnboardingComfortSlope;
-  mainLeak: OnboardingMainLeak;
-}
-
-export interface OnboardingTriageResult {
-  recommendedSkillId: string;
-  rationaleZh: string;
-  unmetPrerequisiteIds: string[];
-  firstMissionNoteZh: string;
-}
-
-export interface ArchivePayload {
-  logs: OnSnowSessionLog[];
-  cognitiveCompletedIds: string[];
-  onboardingCompleted?: boolean;
-  onboardingRecommendedSkillId?: string | null;
-}
-
-export type ArchiveValidationResult =
-  | { ok: true; data: ArchivePayload }
-  | { ok: false; error: string };

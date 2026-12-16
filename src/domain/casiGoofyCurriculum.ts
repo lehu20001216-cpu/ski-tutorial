@@ -2,10 +2,9 @@ import { DEFAULT_GOOFY_NEUTRAL_PARAMS } from './biomechanicsEngine';
 import type {
   BiomechControlParams,
   CasiStageId,
-  SkillMasteryLevel,
+  SkillBookmarkStatus,
   SkillNode,
-  SkillTransferSummary,
-  StageProgress,
+  StageBookmarkStats,
 } from './types';
 
 function withOverrides(
@@ -662,30 +661,8 @@ export const SKILL_BY_ID: ReadonlyMap<string, SkillNode> = new Map(
   CASI_GOOFY_SKILL_TREE.map((skill) => [skill.id, skill]),
 );
 
-export const UNLOCK_QUALIFYING_LEVEL_SET: ReadonlySet<SkillMasteryLevel> = new Set([
-  'practicing',
-  'proficient',
-  'mastered',
-]);
-
 export function getSkillById(skillId: string): SkillNode {
   return SKILL_BY_ID.get(skillId) ?? CASI_GOOFY_SKILL_TREE[0];
-}
-
-/**
- * Checks whether a skill's prerequisites are satisfied by real on-snow practice.
- */
-export function isSkillUnlocked(
-  skillId: string,
-  masteryMap: Record<string, SkillMasteryLevel>,
-): boolean {
-  const skill = SKILL_BY_ID.get(skillId);
-  if (!skill) return false;
-  if (skill.prerequisites.length === 0) return true;
-  return skill.prerequisites.every((prereqId) => {
-    const level = masteryMap[prereqId] ?? 'locked';
-    return UNLOCK_QUALIFYING_LEVEL_SET.has(level);
-  });
 }
 
 export const CASI_STAGE_ORDER: { id: CasiStageId; label: string }[] = [
@@ -696,70 +673,81 @@ export const CASI_STAGE_ORDER: { id: CasiStageId; label: string }[] = [
   { id: 'flow', label: '5. 连续换刃 Flow' },
 ];
 
+export const SKILL_BOOKMARK_ORDER: readonly SkillBookmarkStatus[] = [
+  'unseen',
+  'studied',
+  'focus',
+];
+
 /**
- * Recommends the next highest-leverage unlocked skill to focus on:
- * 1. Unlocked skills currently in 'practicing' (push toward proficient)
- * 2. Unlocked skills in 'cognitive' (ready for first on-snow session)
- * 3. Unlocked skills in 'proficient' (push toward retention/transfer mastered)
- * 4. Mastered skills needing refresh
- * 5. Fallback to first node
+ * Cycles a skill's personal study bookmark: unseen -> studied -> focus -> unseen.
  */
-export function getRecommendedNextSkill(
-  summaries: Record<string, SkillTransferSummary>,
+export function cycleSkillBookmarkStatus(
+  current: SkillBookmarkStatus = 'unseen',
+): SkillBookmarkStatus {
+  if (current === 'unseen') return 'studied';
+  if (current === 'studied') return 'focus';
+  return 'unseen';
+}
+
+/**
+ * Resolves a skill's bookmark status safely, defaulting unknown entries to 'unseen'.
+ */
+export function getSkillBookmarkStatus(
+  bookmarks: Record<string, SkillBookmarkStatus>,
+  skillId: string,
+): SkillBookmarkStatus {
+  const status = bookmarks[skillId];
+  if (status === 'studied' || status === 'focus') return status;
+  return 'unseen';
+}
+
+/**
+ * Suggests a skill to open next in the non-gated roadmap:
+ * 1. First skill bookmarked as 'focus' (重点练)
+ * 2. First skill still 'unseen' (未看)
+ * 3. Fallback to Skill 1 (Basic Athletic Stance)
+ */
+export function getNextRecommendedSkill(
+  bookmarks: Record<string, SkillBookmarkStatus>,
 ): SkillNode {
-  const priorityOrder: SkillMasteryLevel[] = [
-    'practicing',
-    'cognitive',
-    'proficient',
-  ];
-
-  for (const level of priorityOrder) {
-    const match = CASI_GOOFY_SKILL_TREE.find(
-      (node) => summaries[node.id]?.mastery === level,
-    );
-    if (match) return match;
-  }
-
-  const needsRefresh = CASI_GOOFY_SKILL_TREE.find(
-    (node) => summaries[node.id]?.retention === 'needs-refresh',
+  const focusSkill = CASI_GOOFY_SKILL_TREE.find(
+    (node) => getSkillBookmarkStatus(bookmarks, node.id) === 'focus',
   );
-  if (needsRefresh) return needsRefresh;
+  if (focusSkill) return focusSkill;
+
+  const unseenSkill = CASI_GOOFY_SKILL_TREE.find(
+    (node) => getSkillBookmarkStatus(bookmarks, node.id) === 'unseen',
+  );
+  if (unseenSkill) return unseenSkill;
 
   return CASI_GOOFY_SKILL_TREE[0];
 }
 
 /**
- * Computes per-stage progress across all 5 CASI QuickRide stages.
+ * Computes per-stage counts of 'studied' (已学) and 'focus' (重点练) bookmarks
+ * across all 5 CASI QuickRide stages.
  */
-export function getStageProgress(
-  summaries: Record<string, SkillTransferSummary>,
-): StageProgress[] {
+export function getStageBookmarkStats(
+  bookmarks: Record<string, SkillBookmarkStatus>,
+): StageBookmarkStats[] {
   return CASI_STAGE_ORDER.map(({ id, label }) => {
     const nodes = CASI_GOOFY_SKILL_TREE.filter((n) => n.stage === id);
-    const total = nodes.length;
-    let practicingOrAbove = 0;
-    let mastered = 0;
+    let studiedCount = 0;
+    let focusCount = 0;
 
     for (const node of nodes) {
-      const m = summaries[node.id]?.mastery ?? 'locked';
-      if (m === 'practicing' || m === 'proficient' || m === 'mastered') {
-        practicingOrAbove += 1;
-      }
-      if (m === 'mastered') {
-        mastered += 1;
-      }
+      const status = getSkillBookmarkStatus(bookmarks, node.id);
+      if (status === 'studied') studiedCount += 1;
+      if (status === 'focus') focusCount += 1;
     }
-
-    const completionPct =
-      total > 0 ? Math.round((practicingOrAbove / total) * 100) : 0;
 
     return {
       stage: id,
       stageLabel: label,
-      total,
-      practicingOrAbove,
-      mastered,
-      completionPct,
+      total: nodes.length,
+      studiedCount,
+      focusCount,
     };
   });
 }
