@@ -84,10 +84,7 @@ export function App() {
     return params;
   }, [compareMode, params, previewErrorParams, skill.id]);
 
-  const simulation = useMemo(
-    () => evaluateBiomechanics(activeParams),
-    [activeParams],
-  );
+  const simulation = useMemo(() => evaluateBiomechanics(activeParams), [activeParams]);
 
   const errorParams = useMemo(() => {
     if (compareMode !== 'sideBySide') return undefined;
@@ -104,8 +101,7 @@ export function App() {
     [activeParams, simulation],
   );
 
-  const collapseStageOnMobile =
-    activeModule === 'transfer' && !mobileTransferStageOpen;
+  const collapseStageOnMobile = activeModule === 'transfer' && !mobileTransferStageOpen;
 
   const edgeLabel =
     simulation.activeEdge === 'heel'
@@ -240,7 +236,11 @@ export function App() {
             Alpine Studio · Goofy
           </h1>
         </div>
-        <div className="hidden items-center gap-1 md:flex" role="navigation" aria-label="平板主功能导航">
+        <div
+          className="hidden items-center gap-1 md:flex"
+          role="navigation"
+          aria-label="平板主功能导航"
+        >
           {NAV_MODULES.map((m) => {
             const Icon = m.icon;
             const active = activeModule === m.id;
@@ -274,13 +274,9 @@ export function App() {
         {/* Left Brand Pill */}
         <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-white/12 bg-[#0a101f]/80 px-3.5 py-2 shadow-[0_10px_32px_rgba(2,6,23,0.48)] backdrop-blur-2xl">
           <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]" />
-          <h1 className="text-xs font-semibold tracking-tight text-white">
-            Alpine Studio · Goofy
-          </h1>
+          <h1 className="text-xs font-semibold tracking-tight text-white">Alpine Studio · Goofy</h1>
           <span className="h-3 w-px bg-white/15" />
-          <span className="text-[11px] font-medium text-sky-300">
-            右脚在前 (+X)
-          </span>
+          <span className="text-[11px] font-medium text-sky-300">右脚在前 (+X)</span>
         </div>
 
         {/* Center 5-Module Segmented Switcher Pill */}
@@ -311,9 +307,7 @@ export function App() {
                 {m.id === 'diagnostics' && liveFaults.length > 0 && (
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${
-                      active
-                        ? 'bg-slate-950/20 text-slate-950'
-                        : 'bg-rose-500 text-white'
+                      active ? 'bg-slate-950/20 text-slate-950' : 'bg-rose-500 text-white'
                     }`}
                   >
                     {liveFaults.length}
@@ -512,14 +506,9 @@ export function App() {
           {activeModule === 'curriculum' && <CurriculumPanel />}
           {activeModule === 'lesson3d' && <Lesson3DPanel />}
           {activeModule === 'biomechLab' && (
-            <BiomechLabPanel
-              activeParams={activeParams}
-              simulation={simulation}
-            />
+            <BiomechLabPanel activeParams={activeParams} simulation={simulation} />
           )}
-          {activeModule === 'diagnostics' && (
-            <DiagnosticsPanel liveFaults={liveFaults} />
-          )}
+          {activeModule === 'diagnostics' && <DiagnosticsPanel liveFaults={liveFaults} />}
           {activeModule === 'transfer' && <TransferPanel />}
         </aside>
       </main>
@@ -668,15 +657,13 @@ function TelemetryCard({
   return (
     <div
       className={`pointer-events-auto flex flex-col justify-center rounded-xl border px-3 py-2 shadow-[0_10px_28px_rgba(2,6,23,0.45)] backdrop-blur-2xl ${
-        danger
-          ? 'border-rose-400/60 bg-rose-950/85'
-          : 'border-white/12 bg-[#0a101f]/82'
+        danger ? 'border-rose-400/60 bg-rose-950/85' : 'border-white/12 bg-[#0a101f]/82'
       } ${className}`}
     >
       <div className="text-[10px] font-medium leading-tight text-slate-300">{label}</div>
       <div
         className={`mt-0.5 flex items-center gap-1 whitespace-nowrap text-xs font-semibold tabular-nums ${
-          danger ? 'text-rose-200' : accent ?? 'text-white'
+          danger ? 'text-rose-200' : (accent ?? 'text-white')
         }`}
       >
         {danger && <AlertTriangle className="h-3 w-3 shrink-0 text-rose-300" aria-hidden="true" />}
@@ -704,16 +691,14 @@ function MobileTelemetryCard({
   return (
     <div
       className={`rounded-xl border px-2.5 py-1.5 ${
-        danger
-          ? 'border-rose-500/60 bg-rose-950/40'
-          : 'border-white/10 bg-slate-900/80'
+        danger ? 'border-rose-500/60 bg-rose-950/40' : 'border-white/10 bg-slate-900/80'
       } ${horizontalOnMobile ? 'flex items-center justify-between sm:block' : ''} ${className}`}
     >
       <div className="truncate text-[10px] text-slate-300">{label}</div>
       <div
         className={`flex items-center gap-1 text-xs font-semibold tabular-nums ${
           horizontalOnMobile ? 'sm:mt-0.5' : 'mt-0.5'
-        } ${danger ? 'text-rose-200' : accent ?? 'text-slate-100'}`}
+        } ${danger ? 'text-rose-200' : (accent ?? 'text-slate-100')}`}
       >
         {danger && <AlertTriangle className="h-3 w-3 shrink-0 text-rose-300" aria-hidden="true" />}
         {value}

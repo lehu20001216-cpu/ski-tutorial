@@ -1,9 +1,4 @@
-export type AppModuleId =
-  | 'curriculum'
-  | 'lesson3d'
-  | 'biomechLab'
-  | 'diagnostics'
-  | 'transfer';
+export type AppModuleId = 'curriculum' | 'lesson3d' | 'biomechLab' | 'diagnostics' | 'transfer';
 
 export type CasiStageId = 'basics' | 'sliding' | 'control' | 'turning' | 'flow';
 

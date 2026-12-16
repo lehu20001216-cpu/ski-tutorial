@@ -63,7 +63,13 @@ function EdgeStrip({
   const isHighlighted = active && !ghostMode;
   return (
     <mesh position={[0, isHighlighted ? 0.016 : 0.014, zSign * (isHighlighted ? 0.132 : 0.129)]}>
-      <boxGeometry args={[isHighlighted ? 1.26 : 1.24, isHighlighted ? 0.022 : 0.014, isHighlighted ? 0.024 : 0.012]} />
+      <boxGeometry
+        args={[
+          isHighlighted ? 1.26 : 1.24,
+          isHighlighted ? 0.022 : 0.014,
+          isHighlighted ? 0.024 : 0.012,
+        ]}
+      />
       <meshStandardMaterial
         color={ghostMode ? '#9f1239' : active ? color : '#cbd5e1'}
         emissive={ghostMode ? '#881337' : active ? emissive : '#000000'}

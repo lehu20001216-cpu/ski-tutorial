@@ -268,7 +268,13 @@ function formatSliderValue(cfg: SliderConfig, val: number): string {
   return `${val > 0 && cfg.min < 0 ? `+${val}` : val}${cfg.unit}`;
 }
 
-function heatBlobStops(pct: number): { core: string; mid: string; outer: string; opacity: number; radius: number } {
+function heatBlobStops(pct: number): {
+  core: string;
+  mid: string;
+  outer: string;
+  opacity: number;
+  radius: number;
+} {
   const norm = Math.max(0, Math.min(1, pct / 48));
   const radius = 16 + norm * 24;
   const opacity = 0.25 + norm * 0.72;
@@ -278,7 +284,13 @@ function heatBlobStops(pct: number): { core: string; mid: string; outer: string;
   if (pct >= 20) {
     return { core: '#fde047', mid: '#f59e0b', outer: '#ea580c', opacity, radius };
   }
-  return { core: '#67e8f9', mid: '#38bdf8', outer: '#0284c7', opacity: Math.max(0.24, opacity * 0.85), radius };
+  return {
+    core: '#67e8f9',
+    mid: '#38bdf8',
+    outer: '#0284c7',
+    opacity: Math.max(0.24, opacity * 0.85),
+    radius,
+  };
 }
 
 /**
@@ -350,17 +362,28 @@ function DualFootBoardHeatmap({
       </defs>
 
       {/* Snowboard Base Deck Silhouette */}
-      <path
-        d={boardPath}
-        fill="#070d1b"
-        stroke="#334155"
-        strokeWidth="1.6"
-      />
+      <path d={boardPath} fill="#070d1b" stroke="#334155" strokeWidth="1.6" />
 
       {/* Subtle Board Centerlines & Active Edge Rails */}
       <g clipPath="url(#goofy-board-clip)">
-        <line x1="16" y1="66" x2="304" y2="66" stroke="#1e293b" strokeWidth="1" strokeDasharray="3 3" />
-        <line x1="160" y1="20" x2="160" y2="112" stroke="#1e293b" strokeWidth="1" strokeDasharray="3 3" />
+        <line
+          x1="16"
+          y1="66"
+          x2="304"
+          y2="66"
+          stroke="#1e293b"
+          strokeWidth="1"
+          strokeDasharray="3 3"
+        />
+        <line
+          x1="160"
+          y1="20"
+          x2="160"
+          y2="112"
+          stroke="#1e293b"
+          strokeWidth="1"
+          strokeDasharray="3 3"
+        />
 
         {/* Organic Radial Thermal Heat-Glow Blobs under the 4 anatomical contact zones */}
         <g filter="url(#sole-heat-blur)">
@@ -437,8 +460,24 @@ function DualFootBoardHeatmap({
           strokeOpacity="0.72"
           strokeWidth="1.25"
         />
-        <line x1="-8" y1="-8" x2="8" y2="-8" stroke="#94a3b8" strokeOpacity="0.35" strokeWidth="1" />
-        <line x1="-7" y1="12" x2="7" y2="12" stroke="#94a3b8" strokeOpacity="0.35" strokeWidth="1" />
+        <line
+          x1="-8"
+          y1="-8"
+          x2="8"
+          y2="-8"
+          stroke="#94a3b8"
+          strokeOpacity="0.35"
+          strokeWidth="1"
+        />
+        <line
+          x1="-7"
+          y1="12"
+          x2="7"
+          y2="12"
+          stroke="#94a3b8"
+          strokeOpacity="0.35"
+          strokeWidth="1"
+        />
         <text x="0" y="3" textAnchor="middle" fill="#cbd5e1" fontSize="8" fontWeight="600">
           左
         </text>
@@ -461,16 +500,21 @@ function DualFootBoardHeatmap({
       </g>
 
       {/* Live Glowing Amber COM Dot on Board */}
-      <circle cx={comX} cy={comY} r="7.5" fill="none" stroke="#f59e0b" strokeOpacity="0.55" strokeWidth="1.2" />
+      <circle
+        cx={comX}
+        cy={comY}
+        r="7.5"
+        fill="none"
+        stroke="#f59e0b"
+        strokeOpacity="0.55"
+        strokeWidth="1.2"
+      />
       <circle cx={comX} cy={comY} r="3.8" fill="#fbbf24" stroke="#0f172a" strokeWidth="1" />
     </svg>
   );
 }
 
-export function BiomechLabPanel({
-  activeParams,
-  simulation,
-}: BiomechLabPanelProps) {
+export function BiomechLabPanel({ activeParams, simulation }: BiomechLabPanelProps) {
   const [labTab, setLabTab] = useState<LabTab>('heatmap');
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
@@ -520,12 +564,8 @@ export function BiomechLabPanel({
       {/* Header */}
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-white">
-            交互式生物力学实验室
-          </h2>
-          <p className="text-xs text-slate-300">
-            姿态 → 4 象限压力 → 雪道轨迹与卡刃风险
-          </p>
+          <h2 className="text-sm font-semibold text-white">交互式生物力学实验室</h2>
+          <p className="text-xs text-slate-300">姿态 → 4 象限压力 → 雪道轨迹与卡刃风险</p>
         </div>
         <button
           type="button"
@@ -683,12 +723,8 @@ export function BiomechLabPanel({
                       : 'border-white/10 bg-slate-900/75 hover:border-sky-400/50 hover:bg-slate-800/80'
                   }`}
                 >
-                  <div className="text-xs font-semibold text-white">
-                    {preset.label}
-                  </div>
-                  <div className="mt-1 text-[11px] text-slate-300">
-                    {preset.caption}
-                  </div>
+                  <div className="text-xs font-semibold text-white">{preset.label}</div>
+                  <div className="mt-1 text-[11px] text-slate-300">{preset.caption}</div>
                 </button>
               );
             })}
@@ -764,9 +800,7 @@ export function BiomechLabPanel({
           {/* Dual-Foot Sole Heatmap inside Contoured Board Outline */}
           <div className="rounded-xl border border-white/10 bg-slate-900/75 p-3.5">
             <div className="mb-1.5 flex items-center justify-between text-xs">
-              <span className="font-semibold text-white">
-                双脚鞋底压力热图（Goofy 俯视）
-              </span>
+              <span className="font-semibold text-white">双脚鞋底压力热图（Goofy 俯视）</span>
               <span className="tabular-nums text-[11px] text-slate-300">总和 100%</span>
             </div>
 
@@ -874,7 +908,8 @@ export function BiomechLabPanel({
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-white">COM 质心偏心雷达</span>
               <span className="text-[11px] tabular-nums text-slate-300">
-                前后 {comEccentricity.foreAftRatio.toFixed(2)} · 侧向 {comEccentricity.lateralRatio.toFixed(2)}
+                前后 {comEccentricity.foreAftRatio.toFixed(2)} · 侧向{' '}
+                {comEccentricity.lateralRatio.toFixed(2)}
               </span>
             </div>
             <div className="mt-2.5 flex items-center justify-center">

@@ -1,13 +1,4 @@
-import {
-  Component,
-  type ErrorInfo,
-  type ReactNode,
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
+import { Component, type ReactNode, memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { ContactShadows, Line, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
@@ -90,7 +81,7 @@ class WebGLErrorBoundary extends Component<
     return { hasError: true };
   }
 
-  componentDidCatch(_error: Error, _info: ErrorInfo) {
+  componentDidCatch() {
     // Gracefully fallback to telemetry card when WebGL is unavailable
   }
 
@@ -176,14 +167,7 @@ function CameraRig({
   useEffect(() => {
     if (camera instanceof THREE.PerspectiveCamera) {
       if (drawerOffsetPx > 0 && size.width >= 1024) {
-        camera.setViewOffset(
-          size.width,
-          size.height,
-          drawerOffsetPx,
-          0,
-          size.width,
-          size.height,
-        );
+        camera.setViewOffset(size.width, size.height, drawerOffsetPx, 0, size.width, size.height);
       } else {
         camera.clearViewOffset();
       }

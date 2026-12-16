@@ -56,10 +56,7 @@ function roundTo(v: number, decimals: number): number {
  * Interpolates a skill's keyframes across t in [0, 1] using smoothstep interpolation.
  * Pure domain function with clamping for out-of-range t values.
  */
-export function interpolateSkillKeyframes(
-  skill: SkillNode,
-  t: number,
-): InterpolatedKeyframeResult {
+export function interpolateSkillKeyframes(skill: SkillNode, t: number): InterpolatedKeyframeResult {
   const clampedT = clamp(t, 0, 1);
   const kfs = skill.keyframes;
 
@@ -361,9 +358,9 @@ function computeGoofySkeletonPose(input: {
     z: roundTo(rightShoulder.z + armSpread * sinR + armCounterZ - 0.05, 3),
   };
   const rightHand = {
-    x: roundTo(rightElbow.x + (armSpread * 0.95) * cosR, 3),
+    x: roundTo(rightElbow.x + armSpread * 0.95 * cosR, 3),
     y: roundTo(rightElbow.y - 0.14 + armLift * 0.8, 3),
-    z: roundTo(rightElbow.z + (armSpread * 0.95) * sinR + armCounterZ * 0.6 - 0.06, 3),
+    z: roundTo(rightElbow.z + armSpread * 0.95 * sinR + armCounterZ * 0.6 - 0.06, 3),
   };
 
   const leftElbow = {
@@ -372,9 +369,9 @@ function computeGoofySkeletonPose(input: {
     z: roundTo(leftShoulder.z - armSpread * sinR + armCounterZ - 0.04, 3),
   };
   const leftHand = {
-    x: roundTo(leftElbow.x - (armSpread * 0.95) * cosR, 3),
+    x: roundTo(leftElbow.x - armSpread * 0.95 * cosR, 3),
     y: roundTo(leftElbow.y - 0.14 + armLift * 0.8, 3),
-    z: roundTo(leftElbow.z - (armSpread * 0.95) * sinR + armCounterZ * 0.6 - 0.04, 3),
+    z: roundTo(leftElbow.z - armSpread * 0.95 * sinR + armCounterZ * 0.6 - 0.04, 3),
   };
 
   // Head sits above chest

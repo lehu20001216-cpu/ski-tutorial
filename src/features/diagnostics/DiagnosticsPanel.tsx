@@ -9,11 +9,7 @@ import {
   SearchCheck,
 } from 'lucide-react';
 import { getSkillById } from '@/domain/casiGoofyCurriculum';
-import {
-  FAULT_CATALOG,
-  SYMPTOM_OPTIONS,
-  matchFaultsBySymptoms,
-} from '@/domain/faultCatalog';
+import { FAULT_CATALOG, SYMPTOM_OPTIONS, matchFaultsBySymptoms } from '@/domain/faultCatalog';
 import type { FaultDefinition } from '@/domain/types';
 import { useAppStore } from '@/state/useAppStore';
 
@@ -23,10 +19,7 @@ interface DiagnosticsPanelProps {
 
 type DiagTab = 'live' | 'symptom';
 
-const SEVERITY_BADGE: Record<
-  FaultDefinition['severity'],
-  { label: string; className: string }
-> = {
+const SEVERITY_BADGE: Record<FaultDefinition['severity'], { label: string; className: string }> = {
   high: {
     label: '高危',
     className: 'border-rose-500/50 bg-rose-500/20 text-rose-200',
@@ -123,9 +116,7 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
             aria-pressed={tab === 'live'}
             onClick={() => setTab('live')}
             className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-              tab === 'live'
-                ? 'bg-sky-500 text-slate-950'
-                : 'text-slate-300 hover:bg-slate-800'
+              tab === 'live' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'
             }`}
           >
             <Activity className="h-3.5 w-3.5" aria-hidden="true" />
@@ -136,9 +127,7 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
             aria-pressed={tab === 'symptom'}
             onClick={() => setTab('symptom')}
             className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-              tab === 'symptom'
-                ? 'bg-sky-500 text-slate-950'
-                : 'text-slate-300 hover:bg-slate-800'
+              tab === 'symptom' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'
             }`}
           >
             <SearchCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -195,11 +184,7 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
             </div>
           ) : (
             liveFaults.map((fault) => (
-              <FaultCard
-                key={fault.id}
-                fault={fault}
-                onShowCorrect={showCorrectPose}
-              />
+              <FaultCard key={fault.id} fault={fault} onShowCorrect={showCorrectPose} />
             ))
           )}
         </div>
@@ -250,9 +235,7 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
                         {checked ? '已勾选' : '选择'}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-[11px] text-slate-300">
-                      {sym.descriptionZh}
-                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-300">{sym.descriptionZh}</p>
                   </button>
                 );
               })}
@@ -305,7 +288,9 @@ function FaultCard({
   return (
     <div className="space-y-2 rounded-xl border border-rose-500/40 bg-slate-900/75 p-3.5 text-xs">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${sev.className}`}>
+        <span
+          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${sev.className}`}
+        >
           {fault.severity === 'high' && (
             <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
           )}
@@ -349,8 +334,7 @@ function FaultCard({
             onClick={onReproduce}
             className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose-500/50 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/25"
           >
-            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-            在 3D 中复现该错误
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />在 3D 中复现该错误
           </button>
         )}
         <button

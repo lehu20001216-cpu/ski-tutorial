@@ -109,9 +109,7 @@ export function Lesson3DPanel() {
         </div>
         <h2 className="mt-0.5 text-base font-semibold text-slate-100">
           {skill.titleZh}
-          <span className="ml-2 text-xs font-normal text-slate-400">
-            {skill.titleEn}
-          </span>
+          <span className="ml-2 text-xs font-normal text-slate-400">{skill.titleEn}</span>
         </h2>
         <p className="mt-1.5 text-xs text-slate-200">
           <span className="font-medium text-sky-300">外部注意提示：</span>
@@ -201,7 +199,11 @@ export function Lesson3DPanel() {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <div className="flex rounded-lg border border-slate-700 bg-slate-950/60 p-0.5" role="group" aria-label="播放速度">
+            <div
+              className="flex rounded-lg border border-slate-700 bg-slate-950/60 p-0.5"
+              role="group"
+              aria-label="播放速度"
+            >
               {SPEED_OPTIONS.map((sp) => (
                 <button
                   key={sp}
@@ -326,10 +328,30 @@ export function Lesson3DPanel() {
         >
           {(
             [
-              { id: 'unseen', label: '未看', icon: Bookmark, activeClass: 'border-slate-500 bg-slate-700/80 text-white' },
-              { id: 'studied', label: '已学', icon: CheckCircle2, activeClass: 'border-emerald-400 bg-emerald-500/20 text-emerald-200' },
-              { id: 'focus', label: '重点练', icon: Flame, activeClass: 'border-amber-400 bg-amber-500/20 text-amber-200' },
-            ] as { id: SkillBookmarkStatus; label: string; icon: typeof Bookmark; activeClass: string }[]
+              {
+                id: 'unseen',
+                label: '未看',
+                icon: Bookmark,
+                activeClass: 'border-slate-500 bg-slate-700/80 text-white',
+              },
+              {
+                id: 'studied',
+                label: '已学',
+                icon: CheckCircle2,
+                activeClass: 'border-emerald-400 bg-emerald-500/20 text-emerald-200',
+              },
+              {
+                id: 'focus',
+                label: '重点练',
+                icon: Flame,
+                activeClass: 'border-amber-400 bg-amber-500/20 text-amber-200',
+              },
+            ] as {
+              id: SkillBookmarkStatus;
+              label: string;
+              icon: typeof Bookmark;
+              activeClass: string;
+            }[]
           ).map((opt) => {
             const Icon = opt.icon;
             const active = bookmarkStatus === opt.id;

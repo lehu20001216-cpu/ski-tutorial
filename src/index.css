@@ -41,7 +41,7 @@ body,
 }
 
 /* Custom Alpine Telemetry Range Slider */
-input[type="range"].alpine-slider {
+input[type='range'].alpine-slider {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
@@ -51,19 +51,19 @@ input[type="range"].alpine-slider {
   cursor: pointer;
 }
 
-input[type="range"].alpine-slider:focus-visible {
+input[type='range'].alpine-slider:focus-visible {
   outline: 2px solid #7dd3fc;
   outline-offset: 3px;
   box-shadow: 0 0 0 2px #020617;
 }
 
 @media (forced-colors: active) {
-  input[type="range"].alpine-slider:focus-visible {
+  input[type='range'].alpine-slider:focus-visible {
     outline-color: Highlight;
   }
 }
 
-input[type="range"].alpine-slider::-webkit-slider-thumb {
+input[type='range'].alpine-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 16px;
@@ -71,23 +71,31 @@ input[type="range"].alpine-slider::-webkit-slider-thumb {
   border-radius: 9999px;
   background: #38bdf8;
   border: 2px solid #020617;
-  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.7), 0 2px 6px rgba(0, 0, 0, 0.45);
-  transition: transform 120ms ease, background-color 120ms ease;
+  box-shadow:
+    0 0 0 1px rgba(56, 189, 248, 0.7),
+    0 2px 6px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease;
 }
 
-input[type="range"].alpine-slider::-webkit-slider-thumb:hover {
+input[type='range'].alpine-slider::-webkit-slider-thumb:hover {
   transform: scale(1.12);
   background: #7dd3fc;
 }
 
-input[type="range"].alpine-slider::-moz-range-thumb {
+input[type='range'].alpine-slider::-moz-range-thumb {
   width: 16px;
   height: 16px;
   border-radius: 9999px;
   background: #38bdf8;
   border: 2px solid #020617;
-  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.7), 0 2px 6px rgba(0, 0, 0, 0.45);
-  transition: transform 120ms ease, background-color 120ms ease;
+  box-shadow:
+    0 0 0 1px rgba(56, 189, 248, 0.7),
+    0 2px 6px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease;
 }
 
 /* Custom thin glass scrollbar */

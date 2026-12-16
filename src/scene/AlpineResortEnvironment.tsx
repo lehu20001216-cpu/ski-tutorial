@@ -133,7 +133,8 @@ function createAlpineHeightfieldGeometry(): THREE.PlaneGeometry {
       (Math.pow(ridges, 1.38) * 32 + rolls * 9.5 - 2.2) * peakEnvelope + microDetail * peakEnvelope;
 
     // Keep the immediate downhill corridor lower so it reads as an authentic ski run descending into a valley
-    const valleyCarve = x > 14 && absZ < 24 ? (1 - smoothstep(10, 24, absZ)) * smoothstep(14, 58, x) * 8 : 0;
+    const valleyCarve =
+      x > 14 && absZ < 24 ? (1 - smoothstep(10, 24, absZ)) * smoothstep(14, 58, x) * 8 : 0;
 
     const y = Math.max(-1.8, (bankHeight + mountainHeight - valleyCarve) * corridorMask);
     pos.setY(i, y);
@@ -434,15 +435,7 @@ function getSlalomFlagTexture(variant: 'orange' | 'blue'): THREE.CanvasTexture |
 
 const GATE_X_POSITIONS = [-13, -6, 1.5, 9, 16.5, 24];
 
-function AlpineSlalomFlagGate({
-  x,
-  z,
-  isOrange,
-}: {
-  x: number;
-  z: number;
-  isOrange: boolean;
-}) {
+function AlpineSlalomFlagGate({ x, z, isOrange }: { x: number; z: number; isOrange: boolean }) {
   const gateColor = isOrange ? '#ea580c' : '#0284c7';
   const flagMap = useMemo(() => getSlalomFlagTexture(isOrange ? 'orange' : 'blue'), [isOrange]);
   const poleSpread = 0.56;
@@ -673,11 +666,7 @@ export function AlpineSlopeTerrain() {
   return (
     <group name="alpine-heightfield-terrain">
       {/* Surrounding FBM alpine mountain ridges — clean snow/granite vertex color + non-striped snow grain (zero moire) */}
-      <mesh
-        geometry={heightfieldGeometry}
-        position={[0, -0.004, 0]}
-        receiveShadow
-      >
+      <mesh geometry={heightfieldGeometry} position={[0, -0.004, 0]} receiveShadow>
         <meshStandardMaterial
           vertexColors
           bumpMap={mountainTextures?.bumpMap ?? null}
@@ -690,11 +679,7 @@ export function AlpineSlopeTerrain() {
       </mesh>
 
       {/* Dedicated groomed piste corduroy strip sitting flush along |z| <= 6.2m */}
-      <mesh
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[4, 0.0005, 0]}
-        receiveShadow
-      >
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[4, 0.0005, 0]} receiveShadow>
         <planeGeometry args={[110, 12.4, 1, 1]} />
         <meshStandardMaterial
           color="#f4f9ff"

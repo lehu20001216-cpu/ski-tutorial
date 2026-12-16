@@ -1,6 +1,5 @@
 import {
   Component,
-  type ErrorInfo,
   type ReactNode,
   Suspense,
   useEffect,
@@ -138,7 +137,10 @@ interface ProfileKey {
 /**
  * Smooth Catmull-Rom-like monotonic cubic interpolation over sorted profile keyframes.
  */
-function sampleProfile(keys: ProfileKey[], t: number): { rx: number; rz: number; cx: number; cz: number } {
+function sampleProfile(
+  keys: ProfileKey[],
+  t: number,
+): { rx: number; rz: number; cx: number; cz: number } {
   if (t <= keys[0].t) return keys[0];
   const last = keys[keys.length - 1];
   if (t >= last.t) return last;
@@ -270,22 +272,22 @@ function buildProceduralSnowboarderOutfitGeometry(skeleton: THREE.Skeleton): THR
   // 1. CONTINUOUS TAILORED ALPINE SKI JACKET TORSO (y = 0.822m .. 1.525m)
   // ---------------------------------------------------------------------------
   const torsoKeys: ProfileKey[] = [
-    { t: 0.820, rx: 0.194, rz: 0.122, cx: 0, cz: 0.015 }, // subtle hem inner bevel
-    { t: 0.830, rx: 0.212, rz: 0.135, cx: 0, cz: 0.015 }, // clean mid-hip snowboard hem (zero rear flap!)
-    { t: 0.920, rx: 0.207, rz: 0.134, cx: 0, cz: 0.018 }, // full hip drape (zero pelvis gap!)
+    { t: 0.82, rx: 0.194, rz: 0.122, cx: 0, cz: 0.015 }, // subtle hem inner bevel
+    { t: 0.83, rx: 0.212, rz: 0.135, cx: 0, cz: 0.015 }, // clean mid-hip snowboard hem (zero rear flap!)
+    { t: 0.92, rx: 0.207, rz: 0.134, cx: 0, cz: 0.018 }, // full hip drape (zero pelvis gap!)
     { t: 1.045, rx: 0.195, rz: 0.128, cx: 0, cz: 0.019 }, // athletic waist
     { t: 1.215, rx: 0.202, rz: 0.132, cx: 0, cz: 0.011 }, // mid chest
-    { t: 1.345, rx: 0.206, rz: 0.130, cx: 0, cz: -0.005 }, // upper chest / underarm
+    { t: 1.345, rx: 0.206, rz: 0.13, cx: 0, cz: -0.005 }, // upper chest / underarm
     { t: 1.425, rx: 0.178, rz: 0.118, cx: 0, cz: -0.016 }, // sleek rounded raglan shoulder slope
-    { t: 1.478, rx: 0.130, rz: 0.102, cx: 0, cz: -0.022 }, // upper trapezius
-    { t: 1.525, rx: 0.092, rz: 0.090, cx: 0, cz: -0.026 }, // storm neck collar entry
+    { t: 1.478, rx: 0.13, rz: 0.102, cx: 0, cz: -0.022 }, // upper trapezius
+    { t: 1.525, rx: 0.092, rz: 0.09, cx: 0, cz: -0.026 }, // storm neck collar entry
   ];
 
   const torsoRadial = 40;
-  const torsoYs: number[] = [0.820];
+  const torsoYs: number[] = [0.82];
   const torsoRings = 42;
   for (let i = 0; i <= torsoRings; i++) {
-    torsoYs.push(0.830 + (1.525 - 0.830) * (i / torsoRings));
+    torsoYs.push(0.83 + (1.525 - 0.83) * (i / torsoRings));
   }
 
   const torsoRingStarts: number[] = [];
@@ -297,7 +299,7 @@ function buildProceduralSnowboarderOutfitGeometry(skeleton: THREE.Skeleton): THR
 
     // Subtle organic fabric fullness near waist/hem
     const hemWaveMask = Math.exp(-Math.pow((y - 0.98) / 0.14, 2));
-    const vCoord = (y - 0.820) / (1.525 - 0.820);
+    const vCoord = (y - 0.82) / (1.525 - 0.82);
 
     for (let s = 0; s <= torsoRadial; s++) {
       const u = s / torsoRadial;
@@ -306,7 +308,7 @@ function buildProceduralSnowboarderOutfitGeometry(skeleton: THREE.Skeleton): THR
       const sinT = Math.sin(theta);
 
       // Gentle athletic superellipse cross-section (round, never boxy)
-      const sq = 0.035 * (1 - smoothstep(1.36, 1.50, y));
+      const sq = 0.035 * (1 - smoothstep(1.36, 1.5, y));
       const rxMod = p.rx * (1 + sq * Math.cos(4 * theta));
       const rzMod = p.rz * (1 + sq * Math.cos(4 * theta));
       const drape = Math.sin(theta * 3 + y * 14) * 0.0016 * hemWaveMask;
@@ -353,10 +355,10 @@ function buildProceduralSnowboarderOutfitGeometry(skeleton: THREE.Skeleton): THR
   const sleeveKeys: ProfileKey[] = [
     { t: 0.095, rx: 0.094, rz: 0.088, cx: 1.428, cz: -0.022 }, // rooted cleanly inside rounded raglan shoulder
     { t: 0.155, rx: 0.091, rz: 0.085, cx: 1.438, cz: -0.048 }, // rounded deltoid cap
-    { t: 0.250, rx: 0.077, rz: 0.075, cx: 1.438, cz: -0.050 }, // upper arm
-    { t: 0.430, rx: 0.068, rz: 0.068, cx: 1.438, cz: -0.050 }, // smooth continuous elbow
-    { t: 0.585, rx: 0.060, rz: 0.060, cx: 1.438, cz: -0.050 }, // forearm
-    { t: 0.700, rx: 0.053, rz: 0.053, cx: 1.438, cz: -0.050 }, // wrist cuff meeting SnowboardMitten
+    { t: 0.25, rx: 0.077, rz: 0.075, cx: 1.438, cz: -0.05 }, // upper arm
+    { t: 0.43, rx: 0.068, rz: 0.068, cx: 1.438, cz: -0.05 }, // smooth continuous elbow
+    { t: 0.585, rx: 0.06, rz: 0.06, cx: 1.438, cz: -0.05 }, // forearm
+    { t: 0.7, rx: 0.053, rz: 0.053, cx: 1.438, cz: -0.05 }, // wrist cuff meeting SnowboardMitten
   ];
 
   const sleeveRings = 32;
@@ -367,13 +369,13 @@ function buildProceduralSnowboarderOutfitGeometry(skeleton: THREE.Skeleton): THR
     const ringStarts: number[] = [];
 
     for (let r = 0; r <= sleeveRings; r++) {
-      const sDist = 0.095 + (0.700 - 0.095) * (r / sleeveRings);
+      const sDist = 0.095 + (0.7 - 0.095) * (r / sleeveRings);
       const p = sampleProfile(sleeveKeys, sDist);
       const ringStart = b.positions.length / 3;
       ringStarts.push(ringStart);
 
       const x = side * sDist;
-      const vCoord = (sDist - 0.095) / (0.700 - 0.095);
+      const vCoord = (sDist - 0.095) / (0.7 - 0.095);
       const elbowProx = Math.exp(-Math.pow((sDist - 0.43) / 0.08, 2));
 
       // Smooth 3-bone weights: Spine2 -> Arm -> ForeArm (zero shoulder pinch, zero elbow step!)
@@ -409,21 +411,21 @@ function buildProceduralSnowboarderOutfitGeometry(skeleton: THREE.Skeleton): THR
   // 3. CONTINUOUS DRAPED MATTE-CHARCOAL SNOW PANTS (Left +X & Right -X)
   // ---------------------------------------------------------------------------
   const pantKeys: ProfileKey[] = [
-    { t: 0.090, rx: 0.074, rz: 0.078, cx: 0.0821, cz: -0.021 }, // subtle inner boot-cuff bevel
-    { t: 0.098, rx: 0.086, rz: 0.090, cx: 0.0821, cz: -0.021 }, // snow-pant cuff over boot top
-    { t: 0.250, rx: 0.090, rz: 0.093, cx: 0.0821, cz: -0.011 }, // lower shin
-    { t: 0.420, rx: 0.093, rz: 0.095, cx: 0.0821, cz: 0.001 },  // upper calf
+    { t: 0.09, rx: 0.074, rz: 0.078, cx: 0.0821, cz: -0.021 }, // subtle inner boot-cuff bevel
+    { t: 0.098, rx: 0.086, rz: 0.09, cx: 0.0821, cz: -0.021 }, // snow-pant cuff over boot top
+    { t: 0.25, rx: 0.09, rz: 0.093, cx: 0.0821, cz: -0.011 }, // lower shin
+    { t: 0.42, rx: 0.093, rz: 0.095, cx: 0.0821, cz: 0.001 }, // upper calf
     { t: 0.529, rx: 0.095, rz: 0.097, cx: 0.0821, cz: 0.0076 }, // smooth continuous knee (zero step!)
-    { t: 0.720, rx: 0.102, rz: 0.106, cx: 0.0825, cz: 0.0064 }, // mid thigh
-    { t: 0.880, rx: 0.105, rz: 0.112, cx: 0.0835, cz: 0.0054 }, // upper thigh tucked inside jacket hem
-    { t: 0.970, rx: 0.098, rz: 0.108, cx: 0.0840, cz: 0.0048 }, // hip root inside jacket
+    { t: 0.72, rx: 0.102, rz: 0.106, cx: 0.0825, cz: 0.0064 }, // mid thigh
+    { t: 0.88, rx: 0.105, rz: 0.112, cx: 0.0835, cz: 0.0054 }, // upper thigh tucked inside jacket hem
+    { t: 0.97, rx: 0.098, rz: 0.108, cx: 0.084, cz: 0.0048 }, // hip root inside jacket
   ];
 
   const pantRadial = 28;
-  const pantYs: number[] = [0.090];
+  const pantYs: number[] = [0.09];
   const pantRings = 44;
   for (let i = 0; i <= pantRings; i++) {
-    pantYs.push(0.098 + (0.970 - 0.098) * (i / pantRings));
+    pantYs.push(0.098 + (0.97 - 0.098) * (i / pantRings));
   }
 
   for (const side of [1, -1] as const) {
@@ -439,13 +441,13 @@ function buildProceduralSnowboarderOutfitGeometry(skeleton: THREE.Skeleton): THR
       ringStarts.push(ringStart);
 
       const cx = side * p.cx;
-      const vCoord = (y - 0.090) / (0.970 - 0.090);
+      const vCoord = (y - 0.09) / (0.97 - 0.09);
       const kneeProx = Math.exp(-Math.pow((y - 0.529) / 0.09, 2));
 
       // Smooth hip -> thigh -> knee -> shin -> ankle skin weights (wide 19cm knee blend!)
       const wHips = 0.42 * smoothstep(0.84, 0.97, y);
       const wLeg = smoothstep(0.625, 0.435, y);
-      const wFoot = 0.18 * smoothstep(0.145, 0.090, y);
+      const wFoot = 0.18 * smoothstep(0.145, 0.09, y);
       const wUpLeg = Math.max(0, 1 - wHips - wLeg - wFoot);
 
       for (let k = 0; k <= pantRadial; k++) {
@@ -784,13 +786,17 @@ function solveLegIK(params: {
   const shinLen = Math.max(foot.position.length() * armatureScale, 0.35);
 
   // Hip joint position in Xbot-space (meters)
-  const hipOffset = upLeg.position.clone().multiplyScalar(armatureScale).applyQuaternion(hipsWorldQuat);
+  const hipOffset = upLeg.position
+    .clone()
+    .multiplyScalar(armatureScale)
+    .applyQuaternion(hipsWorldQuat);
   const hipPos = hipsWorldPos.clone().add(hipOffset);
 
   const hipToAnkle = ankleTarget.clone().sub(hipPos);
   const maxReach = (thighLen + shinLen) * 0.992;
   const dist = clamp(hipToAnkle.length(), 0.14, maxReach);
-  const dir = hipToAnkle.lengthSq() > 1e-6 ? hipToAnkle.clone().normalize() : new THREE.Vector3(0, -1, 0);
+  const dir =
+    hipToAnkle.lengthSq() > 1e-6 ? hipToAnkle.clone().normalize() : new THREE.Vector3(0, -1, 0);
 
   // Law of cosines for thigh angle relative to hip->ankle line
   const cosAlpha = clamp(
@@ -955,10 +961,20 @@ function SnowboardMitten({
     return (
       <group quaternion={quat}>
         {/* Strict depth-only prepass + single-surface translucent pass (zero double-alpha seams) */}
-        <mesh position={[0, 8.0, 0.4]} scale={[5.6, 9.2, 4.4]} geometry={UNIT_SPHERE} renderOrder={depthOrder}>
+        <mesh
+          position={[0, 8.0, 0.4]}
+          scale={[5.6, 9.2, 4.4]}
+          geometry={UNIT_SPHERE}
+          renderOrder={depthOrder}
+        >
           <meshBasicMaterial colorWrite={false} depthWrite />
         </mesh>
-        <mesh position={[0, 8.0, 0.4]} scale={[5.6, 9.2, 4.4]} geometry={UNIT_SPHERE} renderOrder={colorOrder}>
+        <mesh
+          position={[0, 8.0, 0.4]}
+          scale={[5.6, 9.2, 4.4]}
+          geometry={UNIT_SPHERE}
+          renderOrder={colorOrder}
+        >
           <GearMaterial color="#334155" xray={xray} ghostMode={ghostMode} />
         </mesh>
         <mesh position={[0, -1.8, 0]} renderOrder={depthOrder}>
@@ -1119,7 +1135,7 @@ function HeadMountedAlpineHelmet({
             <meshBasicMaterial colorWrite={false} depthWrite />
           </mesh>
           {/* Exact-scale curved panoramic goggles visor depth prepass (matches visible visor 1:1!) */}
-          <mesh position={[0, -0.014, 0.058]} scale={[0.112, 0.060, 0.088]} renderOrder={depthOrder}>
+          <mesh position={[0, -0.014, 0.058]} scale={[0.112, 0.06, 0.088]} renderOrder={depthOrder}>
             <cylinderGeometry args={[1, 1, 1, 28, 1, true, -Math.PI * 0.4, Math.PI * 0.8]} />
             <meshBasicMaterial colorWrite={false} depthWrite side={THREE.FrontSide} />
           </mesh>
@@ -1188,7 +1204,11 @@ function HeadMountedAlpineHelmet({
           </mesh>
 
           {/* Elastic goggle strap wrapping cleanly around helmet */}
-          <mesh position={[0, -0.008, -0.01]} scale={[0.127, 0.034, 0.137]} geometry={UNIT_CYLINDER}>
+          <mesh
+            position={[0, -0.008, -0.01]}
+            scale={[0.127, 0.034, 0.137]}
+            geometry={UNIT_CYLINDER}
+          >
             <meshStandardMaterial color="#0f172a" roughness={0.88} />
           </mesh>
 
@@ -1203,7 +1223,7 @@ function HeadMountedAlpineHelmet({
       {/* Iridescent sapphire-orange panoramic curved dual-lens ski goggles (solid curved visor in Ghost & X-Ray) */}
       <mesh
         position={[0, -0.014, 0.058]}
-        scale={isTranslucent ? [0.112, 0.060, 0.088] : [0.108, 0.058, 0.086]}
+        scale={isTranslucent ? [0.112, 0.06, 0.088] : [0.108, 0.058, 0.086]}
         renderOrder={isTranslucent ? colorOrder : 0}
       >
         <cylinderGeometry
@@ -1316,11 +1336,7 @@ function SculptedSnowboardBoot({
             <meshStandardMaterial color="#0f172a" roughness={0.62} />
           </mesh>
           {/* Contoured upper ankle cuff & tongue meeting the snow-pant cuff cleanly */}
-          <mesh
-            position={[0, 0.102, 0.012]}
-            rotation={[-0.08, 0, 0]}
-            castShadow
-          >
+          <mesh position={[0, 0.102, 0.012]} rotation={[-0.08, 0, 0]} castShadow>
             <cylinderGeometry args={[0.064, 0.066, 0.135, 20]} />
             <meshPhysicalMaterial color="#334155" roughness={0.76} metalness={0.04} />
           </mesh>
@@ -1397,7 +1413,7 @@ class RiderModelErrorBoundary extends Component<
     return { hasError: true };
   }
 
-  componentDidCatch(_error: Error, _info: ErrorInfo) {
+  componentDidCatch() {
     // Gracefully fall back if Xbot.glb fails to load
   }
 
@@ -1710,15 +1726,26 @@ function RiggedXbotHumanoid({
 
     const clampedPelvis = pelvisTarget.clone();
     if (rightUpLeg && rightLeg && rightFoot && leftUpLeg && leftLeg && leftFoot) {
-      const maxLegReach = (rightLeg.position.length() + rightFoot.position.length()) * armatureScale * 0.965;
+      const maxLegReach =
+        (rightLeg.position.length() + rightFoot.position.length()) * armatureScale * 0.965;
       for (let iter = 0; iter < 3; iter++) {
         const rHip = clampedPelvis
           .clone()
-          .add(rightUpLeg.position.clone().multiplyScalar(armatureScale).applyQuaternion(hipsWorldQuat));
+          .add(
+            rightUpLeg.position
+              .clone()
+              .multiplyScalar(armatureScale)
+              .applyQuaternion(hipsWorldQuat),
+          );
         const lHip = clampedPelvis
           .clone()
-          .add(leftUpLeg.position.clone().multiplyScalar(armatureScale).applyQuaternion(hipsWorldQuat));
-        const maxDist = Math.max(rHip.distanceTo(rightAnkleTarget), lHip.distanceTo(leftAnkleTarget));
+          .add(
+            leftUpLeg.position.clone().multiplyScalar(armatureScale).applyQuaternion(hipsWorldQuat),
+          );
+        const maxDist = Math.max(
+          rHip.distanceTo(rightAnkleTarget),
+          lHip.distanceTo(leftAnkleTarget),
+        );
         if (maxDist > maxLegReach) {
           clampedPelvis.y -= (maxDist - maxLegReach) * 1.05;
         }
@@ -1928,7 +1955,7 @@ function RiggedXbotHumanoid({
           <mesh
             geometry={UNIT_SPHERE}
             position={[pose.com.x, pose.com.y, pose.com.z]}
-            scale={xray ? [0.024, 0.024, 0.024] : [0.020, 0.020, 0.020]}
+            scale={xray ? [0.024, 0.024, 0.024] : [0.02, 0.02, 0.02]}
             renderOrder={12}
           >
             <meshStandardMaterial

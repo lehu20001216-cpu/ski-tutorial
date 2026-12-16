@@ -1,13 +1,10 @@
 import { getSkillById } from './casiGoofyCurriculum';
 import { FAULT_CATALOG } from './faultCatalog';
-import type {
-  FaultDefinition,
-  PocketFieldAid,
-  SkillKeyframe,
-  SkillNode,
-} from './types';
+import type { FaultDefinition, PocketFieldAid, SkillKeyframe, SkillNode } from './types';
 
-function pickThreeKeyframes(keyframes: SkillKeyframe[]): [SkillKeyframe, SkillKeyframe, SkillKeyframe] {
+function pickThreeKeyframes(
+  keyframes: SkillKeyframe[],
+): [SkillKeyframe, SkillKeyframe, SkillKeyframe] {
   if (keyframes.length >= 3) {
     const midIdx = Math.floor(keyframes.length / 2);
     return [keyframes[0], keyframes[midIdx], keyframes[keyframes.length - 1]];

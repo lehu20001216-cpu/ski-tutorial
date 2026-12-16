@@ -55,19 +55,10 @@ export function CurriculumPanel() {
   const setSkillBookmark = useAppStore((s) => s.setSkillBookmark);
   const cycleSkillBookmark = useAppStore((s) => s.cycleSkillBookmark);
 
-  const selectedSkill = useMemo(
-    () => getSkillById(selectedSkillId),
-    [selectedSkillId],
-  );
+  const selectedSkill = useMemo(() => getSkillById(selectedSkillId), [selectedSkillId]);
   const selectedBookmark = getSkillBookmarkStatus(skillBookmarks, selectedSkill.id);
-  const recommendedSkill = useMemo(
-    () => getNextRecommendedSkill(skillBookmarks),
-    [skillBookmarks],
-  );
-  const stageStats = useMemo(
-    () => getStageBookmarkStats(skillBookmarks),
-    [skillBookmarks],
-  );
+  const recommendedSkill = useMemo(() => getNextRecommendedSkill(skillBookmarks), [skillBookmarks]);
+  const stageStats = useMemo(() => getStageBookmarkStats(skillBookmarks), [skillBookmarks]);
 
   return (
     <div className="space-y-3.5">
@@ -99,14 +90,13 @@ export function CurriculumPanel() {
               <span>{selectedSkill.stageLabel}</span>
               <span className="text-slate-500">·</span>
               <span className="tabular-nums text-slate-200">
-                推荐坡度 {selectedSkill.recommendedSlopeDeg[0]}°–{selectedSkill.recommendedSlopeDeg[1]}°
+                推荐坡度 {selectedSkill.recommendedSlopeDeg[0]}°–
+                {selectedSkill.recommendedSlopeDeg[1]}°
               </span>
             </div>
             <h3 className="mt-0.5 text-sm font-semibold text-slate-100">
               {selectedSkill.titleZh}{' '}
-              <span className="text-xs font-normal text-slate-300">
-                {selectedSkill.titleEn}
-              </span>
+              <span className="text-xs font-normal text-slate-300">{selectedSkill.titleEn}</span>
             </h3>
           </div>
 
@@ -215,10 +205,7 @@ export function CurriculumPanel() {
           const nodes = CASI_GOOFY_SKILL_TREE.filter((n) => n.stage === stage.id);
           const stat = stageStats[stageIdx];
           return (
-            <div
-              key={stage.id}
-              className="rounded-xl border border-white/10 bg-slate-900/65 p-3"
-            >
+            <div key={stage.id} className="rounded-xl border border-white/10 bg-slate-900/65 p-3">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
                   <Compass className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
@@ -281,9 +268,7 @@ export function CurriculumPanel() {
                         aria-current={selected ? 'true' : undefined}
                         className="mt-1.5 block w-full text-left"
                       >
-                        <div className="text-xs font-semibold text-slate-100">
-                          {node.titleZh}
-                        </div>
+                        <div className="text-xs font-semibold text-slate-100">{node.titleZh}</div>
                         <div className="text-[11px] text-slate-300">{node.titleEn}</div>
                       </button>
                     </div>

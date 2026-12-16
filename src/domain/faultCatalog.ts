@@ -7,9 +7,7 @@ import type {
   SymptomOption,
 } from './types';
 
-function withDefaults(
-  overrides: Partial<BiomechControlParams>,
-): BiomechControlParams {
+function withDefaults(overrides: Partial<BiomechControlParams>): BiomechControlParams {
   return { ...DEFAULT_GOOFY_NEUTRAL_PARAMS, ...overrides };
 }
 
@@ -22,7 +20,8 @@ export const FAULT_CATALOG: FaultDefinition[] = [
     kpFeedback: '你的重心偏离中心向后脚（左脚）移动，前脚（右脚）承重低于 40%。',
     krFeedback: '板头失去抓地与导向能力，入弯迟缓且雪板容易突然加速失控。',
     rootCause: '面对下坡速度产生本能防御性后仰，试图远离山下方向。',
-    correctiveDrill: '缓坡单脚直滑与花环练习：入弯前刻意想象右膝轻触前脚雪鞋鞋舌上方，保持前脚 55%–60% 压力。',
+    correctiveDrill:
+      '缓坡单脚直滑与花环练习：入弯前刻意想象右膝轻触前脚雪鞋鞋舌上方，保持前脚 55%–60% 压力。',
     exampleErrorParams: withDefaults({
       slopeAngleDeg: 11,
       comForeAft: -0.68,
@@ -42,9 +41,11 @@ export const FAULT_CATALOG: FaultDefinition[] = [
     titleEn: 'Downhill Edge Catch',
     severity: 'high',
     kpFeedback: '在斜滑控速时踝膝过度放松放平或过早向山下倾倒重心，身体姿态与安全立刃方向冲突。',
-    krFeedback: '靠近山下的一侧板刃瞬间切雪急停，雪板把身体猛烈甩向下坡方向，是初学者最主要的摔倒原因。',
+    krFeedback:
+      '靠近山下的一侧板刃瞬间切雪急停，雪板把身体猛烈甩向下坡方向，是初学者最主要的摔倒原因。',
     rootCause: '斜滑控速时过度放平或未过滚落线就提前切入新刃。',
-    correctiveDrill: '后刃/前刃推坡“油门刹车”练习 + 花环练习：确认板头已指向滚落线后再切换另一侧刃。',
+    correctiveDrill:
+      '后刃/前刃推坡“油门刹车”练习 + 花环练习：确认板头已指向滚落线后再切换另一侧刃。',
     exampleErrorParams: withDefaults({
       slopeAngleDeg: 11,
       comForeAft: 0.0,
@@ -66,7 +67,8 @@ export const FAULT_CATALOG: FaultDefinition[] = [
     kpFeedback: '上半身过度前倾弯腰，髋部向后刃侧撅出，而非通过膝踝弯曲降低重心。',
     krFeedback: '重心投影偏离有效支撑刃，前刃推坡易滑倒、后刃易坐屁股。',
     rootCause: '低头看雪板或把“降低重心”误解为“弯腰”。',
-    correctiveDrill: '原地穿板做“电梯垂直上下”练习：背部贴想象墙面，仅靠屈膝屈踝上下移动，视线平视前方。',
+    correctiveDrill:
+      '原地穿板做“电梯垂直上下”练习：背部贴想象墙面，仅靠屈膝屈踝上下移动，视线平视前方。',
     exampleErrorParams: withDefaults({
       slopeAngleDeg: 11,
       comForeAft: 0.05,
@@ -110,7 +112,8 @@ export const FAULT_CATALOG: FaultDefinition[] = [
     kpFeedback: '膝关节与踝关节屈曲不足，身体呈僵硬直立状态。',
     krFeedback: '雪面微小颠簸直接传导到躯干导致失衡，立刃角度无法细腻调节。',
     rootCause: '肌肉过度紧张，忘记把下肢当成减震弹簧。',
-    correctiveDrill: '缓坡直线滑行时有节奏地做 3 次小幅屈伸弹跳感练习，感受脚踝在雪鞋内的前后活动空间。',
+    correctiveDrill:
+      '缓坡直线滑行时有节奏地做 3 次小幅屈伸弹跳感练习，感受脚踝在雪鞋内的前后活动空间。',
     exampleErrorParams: withDefaults({
       slopeAngleDeg: 9,
       comForeAft: 0.05,
@@ -132,7 +135,8 @@ export const FAULT_CATALOG: FaultDefinition[] = [
     kpFeedback: '板头尚未顺坡指向滚落线，未通过前脚柔和拧板过渡，而是借助上半身急甩强行切入板刃。',
     krFeedback: '雪板在斜滑中突然横扫搓雪，极易触发下坡刃卡雪或出弯节奏断裂。',
     rootCause: '害怕板头直指山下的短暂加速窗口，急于在滚落线前甩尾减速。',
-    correctiveDrill: '花环练习（Garlands）进阶：默数“1-2 放平右脚看山下，3 再立新刃”，刻意感受前脚先拧板。',
+    correctiveDrill:
+      '花环练习（Garlands）进阶：默数“1-2 放平右脚看山下，3 再立新刃”，刻意感受前脚先拧板。',
     exampleErrorParams: withDefaults({
       slopeAngleDeg: 12,
       comForeAft: -0.15,
@@ -161,7 +165,8 @@ export const FAULT_CATALOG: FaultDefinition[] = [
     kpFeedback: '立前刃时弯腰低头盯雪板，膝踝未能主动顶鞋舌且小腿代偿紧张，导致髋部远离山坡。',
     krFeedback: '雪板前刃抓雪不足、板底频繁侧滑漂移，难以划出稳定的前刃弧线。',
     rootCause: '前刃面朝山坡缺乏安全感，本能低头确认脚下位置，破坏胸髋竖直对齐。',
-    correctiveDrill: '前刃推坡“看山坡远点”练习：双眼平视前方山坡 5 米处目标，让髋部轻推向山坡、胫骨贴紧鞋舌。',
+    correctiveDrill:
+      '前刃推坡“看山坡远点”练习：双眼平视前方山坡 5 米处目标，让髋部轻推向山坡、胫骨贴紧鞋舌。',
     exampleErrorParams: withDefaults({
       slopeAngleDeg: 11,
       comForeAft: 0.1,
@@ -174,9 +179,7 @@ export const FAULT_CATALOG: FaultDefinition[] = [
     }),
     symptomTags: ['toeside-slip', 'toeside-faceplant'],
     detect: (params) =>
-      params.edgeAngleDeg <= -10 &&
-      params.hipHinge >= 0.42 &&
-      params.kneeFlexion <= 0.36,
+      params.edgeAngleDeg <= -10 && params.hipHinge >= 0.42 && params.kneeFlexion <= 0.36,
   },
   {
     id: 'heelside-low-sit',
@@ -186,7 +189,8 @@ export const FAULT_CATALOG: FaultDefinition[] = [
     kpFeedback: '后刃滑行时过度深蹲且重心向后刃侧过度倾倒，骨盆落到后刃外侧下方。',
     krFeedback: '雪板后刃容易打滑飘出，学习者频繁一屁股坐向山坡摔倒。',
     rootCause: '试图通过把屁股压低来找安全感，反而让重心投影脱离有效支撑面。',
-    correctiveDrill: '后刃推坡“高髋轻屈膝”练习：保持膝盖微屈（约 45%–55%），用脚踝抬脚尖控刃而非下坐屁股。',
+    correctiveDrill:
+      '后刃推坡“高髋轻屈膝”练习：保持膝盖微屈（约 45%–55%），用脚踝抬脚尖控刃而非下坐屁股。',
     exampleErrorParams: withDefaults({
       slopeAngleDeg: 11,
       comForeAft: -0.1,
@@ -199,9 +203,7 @@ export const FAULT_CATALOG: FaultDefinition[] = [
     }),
     symptomTags: ['butt-falls-back'],
     detect: (params) =>
-      params.edgeAngleDeg >= 15 &&
-      params.kneeFlexion >= 0.72 &&
-      params.comLateral >= 0.65,
+      params.edgeAngleDeg >= 15 && params.kneeFlexion >= 0.72 && params.comLateral >= 0.65,
   },
 ];
 
@@ -259,9 +261,7 @@ export function diagnoseFaults(
  * Reverse-lookup faults from user-selected on-snow symptoms.
  * Returns ranked FaultDefinition matches with match reasons (sorted by score desc, severity desc).
  */
-export function matchFaultsBySymptoms(
-  selectedSymptomIds: string[],
-): SymptomMatchResult[] {
+export function matchFaultsBySymptoms(selectedSymptomIds: string[]): SymptomMatchResult[] {
   if (selectedSymptomIds.length === 0) return [];
 
   const selectedSet = new Set(selectedSymptomIds);

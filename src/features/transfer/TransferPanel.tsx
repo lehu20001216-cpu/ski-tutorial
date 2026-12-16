@@ -10,10 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { CASI_GOOFY_SKILL_TREE } from '@/domain/casiGoofyCurriculum';
-import {
-  buildPocketFieldAid,
-  formatPocketFieldAidAsText,
-} from '@/domain/transferEvaluation';
+import { buildPocketFieldAid, formatPocketFieldAidAsText } from '@/domain/transferEvaluation';
 import { useAppStore } from '@/state/useAppStore';
 
 export function TransferPanel() {
@@ -26,10 +23,7 @@ export function TransferPanel() {
   const setActiveModule = useAppStore((s) => s.setActiveModule);
   const requestScrollToTop = useAppStore((s) => s.requestScrollToTop);
 
-  const card = useMemo(
-    () => buildPocketFieldAid(selectedSkillId),
-    [selectedSkillId],
-  );
+  const card = useMemo(() => buildPocketFieldAid(selectedSkillId), [selectedSkillId]);
   const noteValue = skillNotes[card.skillId] ?? '';
 
   const [copiedCard, setCopiedCard] = useState(false);
@@ -190,9 +184,7 @@ export function TransferPanel() {
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
           1. 核心外焦点口诀
         </div>
-        <p className="mt-2 text-base font-bold leading-relaxed text-slate-100">
-          {card.mantraZh}
-        </p>
+        <p className="mt-2 text-base font-bold leading-relaxed text-slate-100">{card.mantraZh}</p>
         <p className="mt-2 text-xs text-slate-200">
           <span className="font-medium text-emerald-300">雪场自检目标：</span>
           {card.krGoalZh}
@@ -204,9 +196,7 @@ export function TransferPanel() {
         aria-label="3 条雪场可执行提示"
         className="rounded-xl border border-white/15 bg-slate-900/80 p-3.5"
       >
-        <h3 className="text-xs font-semibold text-slate-100">
-          2. 3 条雪场可执行提示
-        </h3>
+        <h3 className="text-xs font-semibold text-slate-100">2. 3 条雪场可执行提示</h3>
         <ol className="mt-2.5 space-y-2">
           {card.actionableCues.map((cue, idx) => (
             <li
@@ -250,8 +240,7 @@ export function TransferPanel() {
           onClick={handleViewRedLineIn3D}
           className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg border border-rose-400/70 bg-rose-500/25 px-3.5 py-2 text-xs font-semibold text-rose-100 transition hover:bg-rose-500/35"
         >
-          <Eye className="h-4 w-4" aria-hidden="true" />
-          在 3D 中看此错误（并排对照）
+          <Eye className="h-4 w-4" aria-hidden="true" />在 3D 中看此错误（并排对照）
         </button>
       </section>
 
@@ -268,11 +257,7 @@ export function TransferPanel() {
             <NotebookPen className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
             4. 我的随手记（可选）
           </label>
-          <span
-            role="status"
-            aria-live="polite"
-            className="text-[11px] text-emerald-300"
-          >
+          <span role="status" aria-live="polite" className="text-[11px] text-emerald-300">
             {noteSavedNotice ?? ''}
           </span>
         </div>
@@ -285,9 +270,7 @@ export function TransferPanel() {
           placeholder="写下你对这个动作的个人体感口诀，例如：右脚先放平再换刃，视线看远处…"
           className="w-full rounded-lg border border-slate-600 bg-slate-950/75 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-400 sm:text-xs"
         />
-        <p className="text-[11px] text-slate-300">
-          按技能自动保存在当前浏览器本地，随时回看。
-        </p>
+        <p className="text-[11px] text-slate-300">按技能自动保存在当前浏览器本地，随时回看。</p>
       </section>
     </div>
   );

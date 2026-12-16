@@ -201,8 +201,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setShowSkeletonOverlay: (showSkeletonOverlay) => set({ showSkeletonOverlay }),
   setCameraPreset: (cameraPreset) =>
     set((s) => ({ cameraPreset, cameraResetSeq: s.cameraResetSeq + 1 })),
-  requestScrollToTop: () =>
-    set((s) => ({ scrollToTopSeq: s.scrollToTopSeq + 1 })),
+  requestScrollToTop: () => set((s) => ({ scrollToTopSeq: s.scrollToTopSeq + 1 })),
 
   setTimelineT: (t) => {
     const clamped = Math.max(0, Math.min(1, t));
@@ -280,7 +279,11 @@ export function computeSynchronizedErrorParams(
     comLateral: clamp(currentParams.comLateral + (err.comLateral - ref.comLateral), -1, 1),
     kneeFlexion: clamp(currentParams.kneeFlexion + (err.kneeFlexion - ref.kneeFlexion), 0, 1),
     hipHinge: clamp(currentParams.hipHinge + (err.hipHinge - ref.hipHinge), 0, 1),
-    edgeAngleDeg: clamp(currentParams.edgeAngleDeg + (err.edgeAngleDeg - ref.edgeAngleDeg), -60, 60),
+    edgeAngleDeg: clamp(
+      currentParams.edgeAngleDeg + (err.edgeAngleDeg - ref.edgeAngleDeg),
+      -60,
+      60,
+    ),
     torsionalTwistDeg: clamp(
       currentParams.torsionalTwistDeg + (err.torsionalTwistDeg - ref.torsionalTwistDeg),
       -15,

@@ -42,9 +42,7 @@ describe('CASI Goofy Non-Gated Curriculum & Study Bookmarks', () => {
     expect(cycleSkillBookmarkStatus('focus')).toBe('unseen');
 
     expect(getSkillBookmarkStatus({}, 'basics-stance')).toBe('unseen');
-    expect(
-      getSkillBookmarkStatus({ 'basics-stance': 'focus' }, 'basics-stance'),
-    ).toBe('focus');
+    expect(getSkillBookmarkStatus({ 'basics-stance': 'focus' }, 'basics-stance')).toBe('focus');
   });
 
   it('computes per-stage studied/focus counts and recommends focus -> unseen -> first skill', () => {
@@ -157,9 +155,27 @@ describe('Biomechanics Engine (Goofy Phase 1)', () => {
   it('conserves 4-quadrant pressure strictly to 100 across extreme parameter combinations', () => {
     const testCases = [
       DEFAULT_GOOFY_NEUTRAL_PARAMS,
-      { ...DEFAULT_GOOFY_NEUTRAL_PARAMS, comForeAft: 1, comLateral: 1, edgeAngleDeg: 55, torsionalTwistDeg: 15 },
-      { ...DEFAULT_GOOFY_NEUTRAL_PARAMS, comForeAft: -1, comLateral: -1, edgeAngleDeg: -55, torsionalTwistDeg: -15 },
-      { ...DEFAULT_GOOFY_NEUTRAL_PARAMS, comForeAft: 0.33, comLateral: -0.47, edgeAngleDeg: 19, torsionalTwistDeg: -11 },
+      {
+        ...DEFAULT_GOOFY_NEUTRAL_PARAMS,
+        comForeAft: 1,
+        comLateral: 1,
+        edgeAngleDeg: 55,
+        torsionalTwistDeg: 15,
+      },
+      {
+        ...DEFAULT_GOOFY_NEUTRAL_PARAMS,
+        comForeAft: -1,
+        comLateral: -1,
+        edgeAngleDeg: -55,
+        torsionalTwistDeg: -15,
+      },
+      {
+        ...DEFAULT_GOOFY_NEUTRAL_PARAMS,
+        comForeAft: 0.33,
+        comLateral: -0.47,
+        edgeAngleDeg: 19,
+        torsionalTwistDeg: -11,
+      },
     ];
 
     for (const tc of testCases) {
@@ -300,9 +316,7 @@ describe('CASI 8-Fault Catalog & Symptom Reverse Lookup', () => {
       const skill = getSkillById(id);
       for (const kf of skill.keyframes) {
         const sim = evaluateBiomechanics(kf.params);
-        const highFaults = diagnoseFaults(kf.params, sim).filter(
-          (f) => f.severity === 'high',
-        );
+        const highFaults = diagnoseFaults(kf.params, sim).filter((f) => f.severity === 'high');
         expect(highFaults).toHaveLength(0);
       }
     }
