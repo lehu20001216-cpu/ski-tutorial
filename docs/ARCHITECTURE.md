@@ -13,13 +13,13 @@
 
 ## 2. 五大核心模块边界
 
-| 模块 | 目录归属 | 核心职责 | 关键输入 / 输出 |
-|---|---|---|---|
-| **M1 技能递进课程系统** | `src/features/curriculum/` + `src/domain/casiGoofyCurriculum.ts` | CASI QuickRide 5 阶段 12 节点前置依赖技能树（DAG），管理前置解锁条件、练习目标与技能节点切换 | 输入：学习者 `SkillProgressMap`；输出：可学习/已解锁/已掌握节点与推荐下一步 |
-| **M2 3D 动作教学系统** | `src/features/lesson3d/` + `src/scene/` | 多视角相机预设、慢动作（0.25x/0.5x/1x）、逐帧步进、骨骼/关节辅助线显示、正确动作与常见错误动作同屏/叠加对照 | 输入：`SkillNodeId` + 播放时间 `t` + 对比模式；输出：实时 3D 姿态与教学标注 |
-| **M3 交互式生物力学实验室** | `src/features/biomechLab/` + `src/domain/biomechanicsEngine.ts` | 允许调节重心前后偏移、重心内外倾、膝踝屈曲、上半身反拧（counter-rotation）、拧板扭转（torsional twist）、板刃角与坡度，实时观察压力分布、轨迹曲率与卡刃风险 | 输入：`BiomechControlParams`；输出：`BiomechSimulationResult` + 3D 实时响应 |
-| **M4 动作分析与纠错系统** | `src/features/diagnostics/` + `src/domain/faultCatalog.ts` | 区分 **KP（动作表现反馈）** 与 **KR（动作结果反馈）**，基于实时参数或用户自检症状定位根因，推送 CASI 针对性纠正练习（drills） | 输入：`BiomechControlParams` 或雪场症状标签；输出：触发的 `FaultDiagnosis[]` 与纠错训练卡 |
-| **M5 真实雪场技能迁移系统** | `src/features/transfer/` + `src/domain/transferEvaluation.ts` | 将线上理解转化为雪场实战任务单（On-Snow Drills）、个人技能档案、滑行后结构化复盘、艾宾浩斯/间隔保持评估（Retention & Transfer），数据持久化到 `localStorage`（预留导入导出 JSON） | 输入：雪场训练日志 `OnSnowSessionLog`；输出：技能掌握等级、保持率衰减提示与复训建议 |
+| 模块                        | 目录归属                                                         | 核心职责                                                                                                                                                                          | 关键输入 / 输出                                                                           |
+| --------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| **M1 技能递进课程系统**     | `src/features/curriculum/` + `src/domain/casiGoofyCurriculum.ts` | CASI QuickRide 5 阶段 12 节点前置依赖技能树（DAG），管理前置解锁条件、练习目标与技能节点切换                                                                                      | 输入：学习者 `SkillProgressMap`；输出：可学习/已解锁/已掌握节点与推荐下一步               |
+| **M2 3D 动作教学系统**      | `src/features/lesson3d/` + `src/scene/`                          | 多视角相机预设、慢动作（0.25x/0.5x/1x）、逐帧步进、骨骼/关节辅助线显示、正确动作与常见错误动作同屏/叠加对照                                                                       | 输入：`SkillNodeId` + 播放时间 `t` + 对比模式；输出：实时 3D 姿态与教学标注               |
+| **M3 交互式生物力学实验室** | `src/features/biomechLab/` + `src/domain/biomechanicsEngine.ts`  | 允许调节重心前后偏移、重心内外倾、膝踝屈曲、上半身反拧（counter-rotation）、拧板扭转（torsional twist）、板刃角与坡度，实时观察压力分布、轨迹曲率与卡刃风险                       | 输入：`BiomechControlParams`；输出：`BiomechSimulationResult` + 3D 实时响应               |
+| **M4 动作分析与纠错系统**   | `src/features/diagnostics/` + `src/domain/faultCatalog.ts`       | 区分 **KP（动作表现反馈）** 与 **KR（动作结果反馈）**，基于实时参数或用户自检症状定位根因，推送 CASI 针对性纠正练习（drills）                                                     | 输入：`BiomechControlParams` 或雪场症状标签；输出：触发的 `FaultDiagnosis[]` 与纠错训练卡 |
+| **M5 真实雪场技能迁移系统** | `src/features/transfer/` + `src/domain/transferEvaluation.ts`    | 将线上理解转化为雪场实战任务单（On-Snow Drills）、个人技能档案、滑行后结构化复盘、艾宾浩斯/间隔保持评估（Retention & Transfer），数据持久化到 `localStorage`（预留导入导出 JSON） | 输入：雪场训练日志 `OnSnowSessionLog`；输出：技能掌握等级、保持率衰减提示与复训建议       |
 
 ## 3. 目录结构约定
 
