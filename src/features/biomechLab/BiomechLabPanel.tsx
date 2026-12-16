@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, FlaskConical, Gauge, RotateCcw, Sliders } from 'lucide-react';
+import { AlertTriangle, FlaskConical, Gauge, RotateCcw, Sliders, Target } from 'lucide-react';
 import { DEFAULT_GOOFY_NEUTRAL_PARAMS } from '@/domain/biomechanicsEngine';
 import { getSkillById } from '@/domain/casiGoofyCurriculum';
 import type {
+  ActiveEdge,
   BiomechControlParams,
   BiomechSimulationResult,
+  ComEccentricity,
+  QuadrantPressure,
 } from '@/domain/types';
 import { useAppStore } from '@/state/useAppStore';
 
@@ -265,16 +268,210 @@ function formatSliderValue(cfg: SliderConfig, val: number): string {
   return `${val > 0 && cfg.min < 0 ? `+${val}` : val}${cfg.unit}`;
 }
 
-function quadrantBg(pct: number, baseRgb: string): string {
-  const alpha = Math.min(0.45, 0.12 + (pct / 60) * 0.33);
-  return `rgba(${baseRgb}, ${alpha.toFixed(2)})`;
+function heatBlobStops(pct: number): { core: string; mid: string; outer: string; opacity: number; radius: number } {
+  const norm = Math.max(0, Math.min(1, pct / 48));
+  const radius = 16 + norm * 24;
+  const opacity = 0.25 + norm * 0.72;
+  if (pct >= 32) {
+    return { core: '#fef08a', mid: '#f97316', outer: '#ef4444', opacity, radius };
+  }
+  if (pct >= 20) {
+    return { core: '#fde047', mid: '#f59e0b', outer: '#ea580c', opacity, radius };
+  }
+  return { core: '#67e8f9', mid: '#38bdf8', outer: '#0284c7', opacity: Math.max(0.24, opacity * 0.85), radius };
+}
+
+/**
+ * Dual-Foot Sole Heat-Blob Visualization inside the contoured Goofy snowboard outline:
+ * - Left = Tail (-X, Rear Left Foot at -9° duck stance)
+ * - Right = Nose (+X, Lead Right Foot at +15° duck stance)
+ * - Top = Toe Edge (-Z), Bottom = Heel Edge (+Z)
+ */
+function DualFootBoardHeatmap({
+  quadrantPressure,
+  comEccentricity,
+  activeEdge,
+}: {
+  quadrantPressure: QuadrantPressure;
+  comEccentricity: ComEccentricity;
+  activeEdge: ActiveEdge;
+}) {
+  const rearToe = heatBlobStops(quadrantPressure.rearToe);
+  const rearHeel = heatBlobStops(quadrantPressure.rearHeel);
+  const frontToe = heatBlobStops(quadrantPressure.frontToe);
+  const frontHeel = heatBlobStops(quadrantPressure.frontHeel);
+
+  // Map COM eccentricity [-1..1] onto board interior
+  const comX = 160 + comEccentricity.foreAftRatio * 74;
+  const comY = 66 + comEccentricity.lateralRatio * 28;
+
+  // Contoured Goofy snowboard silhouette path (sidecut waist + rounded tail/nose)
+  const boardPath =
+    'M 52 24 Q 160 32 268 24 C 304 24 308 108 268 108 Q 160 100 52 108 C 12 108 16 24 52 24 Z';
+
+  // Contoured snowboard boot sole outline centered at (0, 0), toe toward -Y (-Z), heel toward +Y (+Z)
+  const bootSolePath =
+    'M -12 -28 C -14 -34 14 -34 12 -28 C 15 -14 11 -2 10 8 C 11 18 11 30 0 31 C -11 30 -11 18 -10 8 C -11 -2 -15 -14 -12 -28 Z';
+
+  return (
+    <svg
+      viewBox="0 0 320 132"
+      className="h-auto w-full select-none"
+      role="img"
+      aria-label={`双脚鞋底压力热图：后脚前刃 ${quadrantPressure.rearToe}%，前脚右脚前刃 ${quadrantPressure.frontToe}%，后脚后刃 ${quadrantPressure.rearHeel}%，前脚右脚后刃 ${quadrantPressure.frontHeel}%`}
+    >
+      <defs>
+        <clipPath id="goofy-board-clip">
+          <path d={boardPath} />
+        </clipPath>
+        <filter id="sole-heat-blur" x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="6.5" />
+        </filter>
+        <radialGradient id="heat-rear-toe" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor={rearToe.core} stopOpacity="0.95" />
+          <stop offset="48%" stopColor={rearToe.mid} stopOpacity="0.68" />
+          <stop offset="100%" stopColor={rearToe.outer} stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="heat-rear-heel" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor={rearHeel.core} stopOpacity="0.95" />
+          <stop offset="48%" stopColor={rearHeel.mid} stopOpacity="0.68" />
+          <stop offset="100%" stopColor={rearHeel.outer} stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="heat-front-toe" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor={frontToe.core} stopOpacity="0.95" />
+          <stop offset="48%" stopColor={frontToe.mid} stopOpacity="0.68" />
+          <stop offset="100%" stopColor={frontToe.outer} stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="heat-front-heel" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor={frontHeel.core} stopOpacity="0.95" />
+          <stop offset="48%" stopColor={frontHeel.mid} stopOpacity="0.68" />
+          <stop offset="100%" stopColor={frontHeel.outer} stopOpacity="0" />
+        </radialGradient>
+      </defs>
+
+      {/* Snowboard Base Deck Silhouette */}
+      <path
+        d={boardPath}
+        fill="#070d1b"
+        stroke="#334155"
+        strokeWidth="1.6"
+      />
+
+      {/* Subtle Board Centerlines & Active Edge Rails */}
+      <g clipPath="url(#goofy-board-clip)">
+        <line x1="16" y1="66" x2="304" y2="66" stroke="#1e293b" strokeWidth="1" strokeDasharray="3 3" />
+        <line x1="160" y1="20" x2="160" y2="112" stroke="#1e293b" strokeWidth="1" strokeDasharray="3 3" />
+
+        {/* Organic Radial Thermal Heat-Glow Blobs under the 4 anatomical contact zones */}
+        <g filter="url(#sole-heat-blur)">
+          {/* Rear Foot (Left, -X) Toe (-Z) & Heel (+Z) */}
+          <ellipse
+            cx="104"
+            cy="46"
+            rx={rearToe.radius * 1.15}
+            ry={rearToe.radius * 0.88}
+            fill="url(#heat-rear-toe)"
+            opacity={rearToe.opacity}
+          />
+          <ellipse
+            cx="111"
+            cy="86"
+            rx={rearHeel.radius * 1.15}
+            ry={rearHeel.radius * 0.88}
+            fill="url(#heat-rear-heel)"
+            opacity={rearHeel.opacity}
+          />
+          {/* Front Lead Foot (Right, +X) Toe (-Z) & Heel (+Z) */}
+          <ellipse
+            cx="218"
+            cy="46"
+            rx={frontToe.radius * 1.15}
+            ry={frontToe.radius * 0.88}
+            fill="url(#heat-front-toe)"
+            opacity={frontToe.opacity}
+          />
+          <ellipse
+            cx="207"
+            cy="86"
+            rx={frontHeel.radius * 1.15}
+            ry={frontHeel.radius * 0.88}
+            fill="url(#heat-front-heel)"
+            opacity={frontHeel.opacity}
+          />
+        </g>
+
+        {/* Active Edge Rail Glows (-Z Toe Top = Emerald, +Z Heel Bottom = Orange) */}
+        <path
+          d="M 52 24 Q 160 32 268 24"
+          fill="none"
+          stroke={activeEdge === 'toe' ? '#10b981' : '#1e293b'}
+          strokeWidth={activeEdge === 'toe' ? '3.5' : '1.4'}
+          strokeLinecap="round"
+        />
+        <path
+          d="M 52 108 Q 160 100 268 108"
+          fill="none"
+          stroke={activeEdge === 'heel' ? '#f97316' : '#1e293b'}
+          strokeWidth={activeEdge === 'heel' ? '3.5' : '1.4'}
+          strokeLinecap="round"
+        />
+
+        {/* Nose (+X) Directional Chevron */}
+        <path
+          d="M 276 58 L 288 66 L 276 74"
+          fill="none"
+          stroke="#38bdf8"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity="0.8"
+        />
+      </g>
+
+      {/* Angled Goofy Rear Boot Footprint (Left Foot, -9° duck stance) */}
+      <g transform="translate(108, 66) rotate(-9)">
+        <path
+          d={bootSolePath}
+          fill="rgba(15, 23, 42, 0.34)"
+          stroke="#94a3b8"
+          strokeOpacity="0.72"
+          strokeWidth="1.25"
+        />
+        <line x1="-8" y1="-8" x2="8" y2="-8" stroke="#94a3b8" strokeOpacity="0.35" strokeWidth="1" />
+        <line x1="-7" y1="12" x2="7" y2="12" stroke="#94a3b8" strokeOpacity="0.35" strokeWidth="1" />
+        <text x="0" y="3" textAnchor="middle" fill="#cbd5e1" fontSize="8" fontWeight="600">
+          左
+        </text>
+      </g>
+
+      {/* Angled Goofy Lead Boot Footprint (Right Foot, +15° duck stance) */}
+      <g transform="translate(212, 66) rotate(15)">
+        <path
+          d={bootSolePath}
+          fill="rgba(15, 23, 42, 0.34)"
+          stroke="#38bdf8"
+          strokeOpacity="0.88"
+          strokeWidth="1.35"
+        />
+        <line x1="-8" y1="-8" x2="8" y2="-8" stroke="#38bdf8" strokeOpacity="0.4" strokeWidth="1" />
+        <line x1="-7" y1="12" x2="7" y2="12" stroke="#38bdf8" strokeOpacity="0.4" strokeWidth="1" />
+        <text x="0" y="3" textAnchor="middle" fill="#bae6fd" fontSize="8" fontWeight="600">
+          右
+        </text>
+      </g>
+
+      {/* Live Glowing Amber COM Dot on Board */}
+      <circle cx={comX} cy={comY} r="7.5" fill="none" stroke="#f59e0b" strokeOpacity="0.55" strokeWidth="1.2" />
+      <circle cx={comX} cy={comY} r="3.8" fill="#fbbf24" stroke="#0f172a" strokeWidth="1" />
+    </svg>
+  );
 }
 
 export function BiomechLabPanel({
   activeParams,
   simulation,
 }: BiomechLabPanelProps) {
-  const [labTab, setLabTab] = useState<LabTab>('presets');
+  const [labTab, setLabTab] = useState<LabTab>('heatmap');
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
 
@@ -395,12 +592,37 @@ export function BiomechLabPanel({
         </div>
       </div>
 
+      {/* Crisp External-Focus Cue Pill */}
+      <div className="flex items-start gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs">
+        <Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300" aria-hidden="true" />
+        <div className="min-w-0 leading-snug text-emerald-100">
+          <span className="mr-1.5 font-semibold text-emerald-300">外焦点口诀</span>
+          <span>{activeSkill.externalFocusCue}</span>
+        </div>
+      </div>
+
       {/* 3-Tab Progressive Disclosure Segmented Switcher */}
       <div
         className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-slate-900/80 p-1"
         role="tablist"
         aria-label="生物力学实验室分区"
       >
+        <button
+          id="lab-tab-heatmap"
+          type="button"
+          role="tab"
+          aria-selected={labTab === 'heatmap'}
+          aria-controls="lab-panel-heatmap"
+          onClick={() => setLabTab('heatmap')}
+          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+            labTab === 'heatmap'
+              ? 'bg-sky-400 text-slate-950 shadow-sm'
+              : 'text-slate-300 hover:bg-white/5 hover:text-white'
+          }`}
+        >
+          <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
+          压力热图
+        </button>
         <button
           id="lab-tab-presets"
           type="button"
@@ -432,22 +654,6 @@ export function BiomechLabPanel({
         >
           <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
           参数精调
-        </button>
-        <button
-          id="lab-tab-heatmap"
-          type="button"
-          role="tab"
-          aria-selected={labTab === 'heatmap'}
-          aria-controls="lab-panel-heatmap"
-          onClick={() => setLabTab('heatmap')}
-          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
-            labTab === 'heatmap'
-              ? 'bg-sky-400 text-slate-950 shadow-sm'
-              : 'text-slate-300 hover:bg-white/5 hover:text-white'
-          }`}
-        >
-          <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
-          压力热图
         </button>
       </div>
 
@@ -546,7 +752,7 @@ export function BiomechLabPanel({
         </div>
       )}
 
-      {/* TAB 3: 2D 4-Quadrant Board Pressure Heatmap + COM Eccentricity Radar Gauge */}
+      {/* TAB 3: Dual-Foot Sole Heat-Blob Visualization inside Board Outline + 4-Quadrant Percentages */}
       {labTab === 'heatmap' && (
         <div
           id="lab-panel-heatmap"
@@ -554,85 +760,111 @@ export function BiomechLabPanel({
           aria-labelledby="lab-tab-heatmap"
           className="space-y-3.5"
         >
-          {/* 4-Quadrant Heatmap */}
+          {/* Dual-Foot Sole Heatmap inside Contoured Board Outline */}
           <div className="rounded-xl border border-white/10 bg-slate-900/75 p-3.5">
-            <div className="mb-2 flex items-center justify-between text-xs">
+            <div className="mb-1.5 flex items-center justify-between text-xs">
               <span className="font-semibold text-white">
-                4 象限板面压力热图（俯视）
+                双脚鞋底压力热图（Goofy 俯视）
               </span>
               <span className="tabular-nums text-[11px] text-slate-300">总和 100%</span>
             </div>
 
-            <div className="mb-1.5 flex justify-between text-[10px] text-emerald-300">
-              <span>← 板尾左脚 (-X)</span>
-              <span>前刃 Toe (-Z)</span>
-              <span className="text-sky-300">板头右脚 (+X) →</span>
+            <div className="mb-1 flex justify-between text-[10px] text-slate-300">
+              <span>← 板尾左脚 (-X, -9°)</span>
+              <span className="text-emerald-300">前刃 Toe (-Z)</span>
+              <span className="text-sky-300">板头右脚 (+X, +15°) →</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-slate-950/90 p-2">
+            <div className="rounded-xl border border-white/10 bg-[#040812] px-2 py-1.5">
+              <DualFootBoardHeatmap
+                quadrantPressure={quadrantPressure}
+                comEccentricity={comEccentricity}
+                activeEdge={simulation.activeEdge}
+              />
+            </div>
+
+            <div className="mt-1 mb-2.5 flex items-center justify-between text-[10px]">
+              <span className="text-slate-400">
+                <span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-400 align-middle" />
+                COM 重心投影
+              </span>
+              <span className="text-orange-300">后刃 Heel (+Z)</span>
+              <span className="text-slate-400">低蓝 → 暖黄 → 高红</span>
+            </div>
+
+            {/* 4-Quadrant Percentage Readouts alongside Board Outline */}
+            <div className="grid grid-cols-2 gap-1.5">
               <div
-                className="relative rounded-lg border border-indigo-400/30 p-2.5 text-center"
-                style={{ backgroundColor: quadrantBg(quadrantPressure.rearToe, '16, 185, 129') }}
+                className={`relative rounded-lg border px-2.5 py-2 text-center ${
+                  maxQuadKey === 'rearToe'
+                    ? 'border-emerald-400/60 bg-emerald-500/15'
+                    : 'border-white/10 bg-slate-950/75'
+                }`}
               >
                 {maxQuadKey === 'rearToe' && (
                   <span className="absolute right-1.5 top-1 rounded bg-emerald-400/25 px-1 py-0.5 text-[9px] font-semibold text-emerald-200">
                     主承压
                   </span>
                 )}
-                <div className="text-[10px] text-slate-200">后脚 · 前刃</div>
-                <div className="text-base font-bold tabular-nums text-white">
+                <div className="text-[10px] text-slate-300">后脚 · 前刃</div>
+                <div className="text-sm font-bold tabular-nums text-white">
                   {quadrantPressure.rearToe}%
                 </div>
               </div>
 
               <div
-                className="relative rounded-lg border border-sky-400/40 p-2.5 text-center"
-                style={{ backgroundColor: quadrantBg(quadrantPressure.frontToe, '16, 185, 129') }}
+                className={`relative rounded-lg border px-2.5 py-2 text-center ${
+                  maxQuadKey === 'frontToe'
+                    ? 'border-emerald-400/60 bg-emerald-500/15'
+                    : 'border-white/10 bg-slate-950/75'
+                }`}
               >
                 {maxQuadKey === 'frontToe' && (
                   <span className="absolute right-1.5 top-1 rounded bg-emerald-400/25 px-1 py-0.5 text-[9px] font-semibold text-emerald-200">
                     主承压
                   </span>
                 )}
-                <div className="text-[10px] text-slate-200">前脚(右) · 前刃</div>
-                <div className="text-base font-bold tabular-nums text-white">
+                <div className="text-[10px] text-slate-300">前脚(右) · 前刃</div>
+                <div className="text-sm font-bold tabular-nums text-white">
                   {quadrantPressure.frontToe}%
                 </div>
               </div>
 
               <div
-                className="relative rounded-lg border border-indigo-400/30 p-2.5 text-center"
-                style={{ backgroundColor: quadrantBg(quadrantPressure.rearHeel, '249, 115, 22') }}
+                className={`relative rounded-lg border px-2.5 py-2 text-center ${
+                  maxQuadKey === 'rearHeel'
+                    ? 'border-orange-400/60 bg-orange-500/15'
+                    : 'border-white/10 bg-slate-950/75'
+                }`}
               >
                 {maxQuadKey === 'rearHeel' && (
                   <span className="absolute right-1.5 top-1 rounded bg-orange-400/25 px-1 py-0.5 text-[9px] font-semibold text-orange-200">
                     主承压
                   </span>
                 )}
-                <div className="text-[10px] text-slate-200">后脚 · 后刃</div>
-                <div className="text-base font-bold tabular-nums text-white">
+                <div className="text-[10px] text-slate-300">后脚 · 后刃</div>
+                <div className="text-sm font-bold tabular-nums text-white">
                   {quadrantPressure.rearHeel}%
                 </div>
               </div>
 
               <div
-                className="relative rounded-lg border border-sky-400/40 p-2.5 text-center"
-                style={{ backgroundColor: quadrantBg(quadrantPressure.frontHeel, '249, 115, 22') }}
+                className={`relative rounded-lg border px-2.5 py-2 text-center ${
+                  maxQuadKey === 'frontHeel'
+                    ? 'border-orange-400/60 bg-orange-500/15'
+                    : 'border-white/10 bg-slate-950/75'
+                }`}
               >
                 {maxQuadKey === 'frontHeel' && (
                   <span className="absolute right-1.5 top-1 rounded bg-orange-400/25 px-1 py-0.5 text-[9px] font-semibold text-orange-200">
                     主承压
                   </span>
                 )}
-                <div className="text-[10px] text-slate-200">前脚(右) · 后刃</div>
-                <div className="text-base font-bold tabular-nums text-white">
+                <div className="text-[10px] text-slate-300">前脚(右) · 后刃</div>
+                <div className="text-sm font-bold tabular-nums text-white">
                   {quadrantPressure.frontHeel}%
                 </div>
               </div>
-            </div>
-
-            <div className="mt-1.5 text-center text-[10px] text-orange-300">
-              后刃 Heel (+Z)
             </div>
           </div>
 

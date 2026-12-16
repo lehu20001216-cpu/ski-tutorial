@@ -121,10 +121,10 @@ function createAlpineHeightfieldGeometry(): THREE.PlaneGeometry {
     const rolls = fbm(x * 0.016 - 4.2, z * 0.016 + 2.8, 4);
     const microDetail = (fbm(x * 0.085, z * 0.085, 3) - 0.5) * 0.9;
 
-    // Gentle snowbank shoulder just outside the piste, sweeping into crisp 14-26m alpine ridges
+    // Gentle snowbank shoulder just outside the piste, sweeping into crisp 16-32m alpine ridges
     const bankHeight = smoothstep(5.8, 26, absZ) * 1.45 * (0.6 + rolls * 0.7);
     const mountainHeight =
-      (Math.pow(ridges, 1.45) * 26 + rolls * 8 - 2.4) * peakEnvelope + microDetail * peakEnvelope;
+      (Math.pow(ridges, 1.38) * 32 + rolls * 9.5 - 2.2) * peakEnvelope + microDetail * peakEnvelope;
 
     // Keep the immediate downhill corridor lower so it reads as an authentic ski run descending into a valley
     const valleyCarve = x > 14 && absZ < 24 ? (1 - smoothstep(10, 24, absZ)) * smoothstep(14, 58, x) * 8 : 0;
@@ -139,12 +139,12 @@ function createAlpineHeightfieldGeometry(): THREE.PlaneGeometry {
   const normals = geom.attributes.normal as THREE.BufferAttribute;
   const colors = new Float32Array(vertexCount * 3);
 
-  const sunlitSnow = new THREE.Color('#eef5fd');
-  const pisteSnow = new THREE.Color('#e6effa');
-  const glacialHollow = new THREE.Color('#c2dcf4');
-  const midSnowShadow = new THREE.Color('#95b0cb');
-  const graniteRock = new THREE.Color('#3b495c');
-  const darkGranite = new THREE.Color('#273242');
+  const sunlitSnow = new THREE.Color('#f5faff');
+  const pisteSnow = new THREE.Color('#edf4fc');
+  const glacialHollow = new THREE.Color('#bcd7f2');
+  const midSnowShadow = new THREE.Color('#8eabcb');
+  const graniteRock = new THREE.Color('#38475b');
+  const darkGranite = new THREE.Color('#1f2937');
   const tmpColor = new THREE.Color();
   const terrainColor = new THREE.Color();
   const rockTone = new THREE.Color();
@@ -227,11 +227,11 @@ function createSnowTextures(): SnowTextures | null {
     const y = i * ribPitch;
 
     const cGrad = cCtx.createLinearGradient(0, y, 0, y + ribPitch);
-    cGrad.addColorStop(0.0, '#c8dbee');
-    cGrad.addColorStop(0.32, '#e6f0fa');
-    cGrad.addColorStop(0.52, '#f8fbff');
-    cGrad.addColorStop(0.78, '#dfeaf6');
-    cGrad.addColorStop(1.0, '#c8dbee');
+    cGrad.addColorStop(0.0, '#c3daf2');
+    cGrad.addColorStop(0.3, '#e8f2fc');
+    cGrad.addColorStop(0.5, '#ffffff');
+    cGrad.addColorStop(0.76, '#e2eef9');
+    cGrad.addColorStop(1.0, '#c3daf2');
     cCtx.fillStyle = cGrad;
     cCtx.fillRect(0, y, size, ribPitch);
 
@@ -295,10 +295,11 @@ function createSnowTextures(): SnowTextures | null {
   };
 }
 
-// Sleek slender slalom boundary poles (refined alpine simulator affordance)
-const POLE_GEOM = new THREE.CylinderGeometry(0.022, 0.026, 1.55, 14);
-const POLE_BAND_GEOM = new THREE.CylinderGeometry(0.025, 0.025, 0.14, 14);
-const POLE_CAP_GEOM = new THREE.SphereGeometry(0.028, 12, 12);
+// Minimalist slender orange/blue slalom piste boundary poles
+const POLE_GEOM = new THREE.CylinderGeometry(0.018, 0.022, 1.5, 14);
+const POLE_BAND_GEOM = new THREE.CylinderGeometry(0.021, 0.021, 0.12, 14);
+const POLE_CAP_GEOM = new THREE.SphereGeometry(0.022, 12, 12);
+const POLE_BASE_GEOM = new THREE.CylinderGeometry(0.036, 0.055, 0.04, 14);
 
 const POLE_X_POSITIONS = [-14, -7.5, -1, 5.5, 12, 18.5, 25];
 
@@ -306,13 +307,16 @@ function SlalomBoundaryPole({ x, z, isOrange }: { x: number; z: number; isOrange
   const poleColor = isOrange ? '#ea580c' : '#0284c7';
   return (
     <group position={[x, 0, z]}>
-      <mesh geometry={POLE_GEOM} position={[0, 0.77, 0]} castShadow>
-        <meshPhysicalMaterial color={poleColor} roughness={0.28} metalness={0.08} clearcoat={0.5} />
+      <mesh geometry={POLE_BASE_GEOM} position={[0, 0.02, 0]} receiveShadow>
+        <meshStandardMaterial color="#dbeafe" roughness={0.9} />
       </mesh>
-      <mesh geometry={POLE_BAND_GEOM} position={[0, 1.24, 0]}>
+      <mesh geometry={POLE_GEOM} position={[0, 0.75, 0]} castShadow>
+        <meshPhysicalMaterial color={poleColor} roughness={0.28} metalness={0.08} clearcoat={0.45} />
+      </mesh>
+      <mesh geometry={POLE_BAND_GEOM} position={[0, 1.22, 0]}>
         <meshStandardMaterial color="#f8fafc" roughness={0.22} />
       </mesh>
-      <mesh geometry={POLE_CAP_GEOM} position={[0, 1.55, 0]}>
+      <mesh geometry={POLE_CAP_GEOM} position={[0, 1.5, 0]}>
         <meshStandardMaterial color={poleColor} roughness={0.25} />
       </mesh>
     </group>
@@ -321,13 +325,13 @@ function SlalomBoundaryPole({ x, z, isOrange }: { x: number; z: number; isOrange
 
 /**
  * Daytime alpine sky, procedural offline IBL (<Environment> + <Lightformer>),
- * crisp directional sunlight, and aerial perspective fog (world space).
+ * crisp directional sunlight with cool glacial-blue shadow fill, and aerial perspective fog.
  */
 export const AlpineSkyAndMountains = memo(function AlpineSkyAndMountains() {
   return (
     <>
-      <color attach="background" args={['#c7e2fa']} />
-      <fog attach="fog" args={['#d9ecfc', 36, 148]} />
+      <color attach="background" args={['#c2e0fa']} />
+      <fog attach="fog" args={['#cfe6fb', 40, 165]} />
 
       <Sky
         distance={450000}
@@ -392,28 +396,28 @@ export const AlpineSkyAndMountains = memo(function AlpineSkyAndMountains() {
         />
       </Environment>
 
-      {/* Cool sky + glacial snow bounce hemisphere light */}
-      <hemisphereLight args={['#dbeafe', '#7d97b5', 0.64]} />
+      {/* Cool alpine sky + glacial-blue snow bounce hemisphere light for authentic blue cast shadows */}
+      <hemisphereLight args={['#bae6fd', '#8bb4dc', 0.74]} />
 
-      {/* Crisp daytime alpine sun at lower grazing angle to sculpt corduroy ribs & outerwear folds */}
+      {/* Crisp daytime alpine sun at grazing angle to sculpt corduroy ribs & outerwear folds */}
       <directionalLight
-        position={[16, 15.5, -14]}
-        intensity={2.05}
-        color="#fffbeb"
+        position={[14.5, 14.5, -13]}
+        intensity={2.25}
+        color="#fffcf5"
         castShadow
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-9}
-        shadow-camera-right={9}
-        shadow-camera-top={9}
-        shadow-camera-bottom={-9}
+        shadow-camera-left={-8.5}
+        shadow-camera-right={8.5}
+        shadow-camera-top={8.5}
+        shadow-camera-bottom={-8.5}
         shadow-camera-near={1}
         shadow-camera-far={50}
       />
 
-      {/* Crisp warm grazing rim fill on shadow side for tactile snow & silhouette depth */}
-      <directionalLight position={[-14, 5.5, 11]} intensity={0.52} color="#fef3c7" />
+      {/* Cool alpine sky rim fill on shadow side preserving crisp glacial-blue cast shadows */}
+      <directionalLight position={[-14, 6.0, 12]} intensity={0.4} color="#dbeafe" />
     </>
   );
 });
@@ -455,11 +459,11 @@ export function AlpineSlopeTerrain() {
           vertexColors
           map={textures?.map ?? null}
           bumpMap={textures?.bumpMap ?? null}
-          bumpScale={0.042}
+          bumpScale={0.048}
           roughnessMap={textures?.roughnessMap ?? null}
-          roughness={0.8}
+          roughness={0.78}
           metalness={0.04}
-          envMapIntensity={0.42}
+          envMapIntensity={0.45}
         />
       </mesh>
 

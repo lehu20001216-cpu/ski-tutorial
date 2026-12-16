@@ -263,130 +263,262 @@ function SceneInvalidator({ deps }: { deps: unknown[] }) {
   return null;
 }
 
+let cachedComGlowTexture: THREE.CanvasTexture | null = null;
+
 /**
- * High-contrast COM Snow Projection Ring in slope-local coordinates so it never buries
- * underground during steep carving edge angles.
+ * Generates an offline procedural radial amber glow texture for the COM snow projection ellipse.
  */
-function ComSnowProjectionRing({
+function getComGlowTexture(): THREE.CanvasTexture | null {
+  if (cachedComGlowTexture) return cachedComGlowTexture;
+  if (typeof document === 'undefined') return null;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 60);
+  grad.addColorStop(0.0, 'rgba(251, 191, 36, 0.92)');
+  grad.addColorStop(0.32, 'rgba(245, 158, 11, 0.55)');
+  grad.addColorStop(0.65, 'rgba(245, 158, 11, 0.18)');
+  grad.addColorStop(1.0, 'rgba(245, 158, 11, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  cachedComGlowTexture = tex;
+  return tex;
+}
+
+/**
+ * Clean glowing amber COM snow projection ellipse in slope-local coordinates
+ * so it sits flush on the snow even during steep carving edge angles.
+ */
+function ComSnowProjectionEllipse({
   com,
   edgeRollRad,
 }: {
   com: { x: number; y: number; z: number };
   edgeRollRad: number;
 }) {
+  const glowMap = useMemo(() => getComGlowTexture(), []);
   const projectedZ = com.z * Math.cos(edgeRollRad) + com.y * Math.sin(edgeRollRad);
+
   return (
-    <group position={[com.x, 0.012, projectedZ]}>
+    <group position={[com.x, 0.012, projectedZ]} scale={[1.22, 1, 0.92]}>
+      {/* Soft radial glowing amber projection disc */}
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.04, 0.052, 24]} />
-        <meshBasicMaterial color="#0f172a" side={THREE.DoubleSide} toneMapped={false} />
+        <circleGeometry args={[0.145, 32]} />
+        <meshBasicMaterial
+          map={glowMap}
+          color="#fbbf24"
+          transparent
+          opacity={0.9}
+          depthWrite={false}
+          toneMapped={false}
+        />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
-        <ringGeometry args={[0.052, 0.088, 24]} />
-        <meshBasicMaterial color="#d97706" side={THREE.DoubleSide} toneMapped={false} />
-      </mesh>
+      {/* Crisp inner amber precision ring */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0015, 0]}>
-        <ringGeometry args={[0.088, 0.104, 24]} />
-        <meshBasicMaterial color="#0f172a" side={THREE.DoubleSide} toneMapped={false} />
+        <ringGeometry args={[0.056, 0.072, 32]} />
+        <meshBasicMaterial
+          color="#f59e0b"
+          transparent
+          opacity={0.92}
+          side={THREE.DoubleSide}
+          toneMapped={false}
+        />
       </mesh>
     </group>
   );
 }
 
 /**
- * High-contrast daytime predicted trajectory arc on bright white snow.
- * Kept compact (2.4m) so the downhill travel guide stays cleanly clear of the bottom-left HUD dock.
- * Goofy: heelside-right turns toward +Z (#ea580c), toeside-left turns toward -Z (#059669).
+ * Restrained 3D Edge-Angle Arc Indicator anchored just aft of the board tail (-X)
+ * displaying the exact board roll angle relative to the snow plane.
  */
-function PredictedTrajectoryArc({
+function EdgeAngleIndicator({
+  edgeAngleDeg,
+  activeEdge,
+}: {
+  edgeAngleDeg: number;
+  activeEdge: ActiveEdge;
+}) {
+  const absDeg = Math.abs(edgeAngleDeg);
+  const { baseLinePts, arcPts, edgeRayPts, color } = useMemo(() => {
+    const r = 0.24;
+    const zSign = edgeAngleDeg >= 0 ? -1 : 1; // Tilted deck rises on opposite side of active edge
+    const rad = degToRad(Math.min(60, absDeg));
+    const steps = 16;
+    const arc: [number, number, number][] = [];
+    for (let i = 0; i <= steps; i++) {
+      const a = (i / steps) * rad;
+      arc.push([0, 0.02 + r * Math.sin(a), zSign * r * Math.cos(a)]);
+    }
+    const base: [number, number, number][] = [
+      [0, 0.02, 0],
+      [0, 0.02, zSign * (r + 0.04)],
+    ];
+    const ray: [number, number, number][] = [
+      [0, 0.02, 0],
+      [0, 0.02 + (r + 0.03) * Math.sin(rad), zSign * (r + 0.03) * Math.cos(rad)],
+    ];
+    const col = activeEdge === 'heel' ? '#f97316' : activeEdge === 'toe' ? '#10b981' : '#38bdf8';
+    return { baseLinePts: base, arcPts: arc, edgeRayPts: ray, color: col };
+  }, [edgeAngleDeg, absDeg, activeEdge]);
+
+  if (absDeg < 2) return null;
+
+  return (
+    <group position={[-0.86, 0, 0]} name="edge-angle-indicator">
+      <Line
+        points={baseLinePts}
+        color="#64748b"
+        lineWidth={1.6}
+        transparent
+        opacity={0.7}
+        toneMapped={false}
+      />
+      <Line
+        points={arcPts}
+        color={color}
+        lineWidth={2.6}
+        transparent
+        opacity={0.92}
+        toneMapped={false}
+      />
+      <Line
+        points={edgeRayPts}
+        color={color}
+        lineWidth={1.8}
+        transparent
+        opacity={0.85}
+        toneMapped={false}
+      />
+    </group>
+  );
+}
+
+/**
+ * Crisp translucent cyan trajectory arrow ribbon lying flat on the snow ahead of the Goofy nose (+X).
+ * Curves smoothly along the predicted turn radius (+Z heelside-right, -Z toeside-left, straight +X flat)
+ * with a sleek flat arrowhead chevron and zero stray floating brackets.
+ */
+function TranslucentCyanTrajectoryArrow({
   turnRadiusM,
   turnDirection,
 }: {
   turnRadiusM: number | null;
   turnDirection: BiomechSimulationResult['turnDirection'];
 }) {
-  const { points, underPoints, color } = useMemo(() => {
-    const pts: [number, number, number][] = [];
-    const under: [number, number, number][] = [];
-    const startX = 1.28;
-    const arcLen = 2.4;
-    const steps = 28;
+  const { ribbonGeometry, outlinePoints } = useMemo(() => {
+    const startX = 0.86;
+    const arcLen = 1.08;
+    const steps = 22;
+    const halfWidthBase = 0.048;
+    const halfWidthTip = 0.034;
 
+    const spine: { x: number; z: number; tx: number; tz: number }[] = [];
     if (!turnRadiusM || turnDirection === 'straight') {
       for (let i = 0; i <= steps; i++) {
-        const x = startX + (i / steps) * arcLen;
-        pts.push([x, 0.02, 0]);
-        under.push([x, 0.015, 0]);
+        const s = (i / steps) * arcLen;
+        spine.push({ x: startX + s, z: 0, tx: 1, tz: 0 });
       }
-      return { points: pts, underPoints: under, color: '#0369a1' };
+    } else {
+      const r = Math.max(2.5, Math.min(28, turnRadiusM));
+      const zSign = turnDirection === 'heelside-right' ? 1 : -1;
+      for (let i = 0; i <= steps; i++) {
+        const s = (i / steps) * arcLen;
+        const theta = s / r;
+        const x = startX + r * Math.sin(theta);
+        const z = zSign * r * (1 - Math.cos(theta));
+        const tx = Math.cos(theta);
+        const tz = zSign * Math.sin(theta);
+        spine.push({ x, z, tx, tz });
+      }
     }
 
-    const r = Math.max(2.5, Math.min(28, turnRadiusM));
-    const zSign = turnDirection === 'heelside-right' ? 1 : -1;
-    for (let i = 0; i <= steps; i++) {
-      const s = (i / steps) * arcLen;
-      const theta = s / r;
-      const x = startX + r * Math.sin(theta);
-      const z = zSign * r * (1 - Math.cos(theta));
-      pts.push([x, 0.02, z]);
-      under.push([x, 0.015, z]);
+    const positions: number[] = [];
+    const indices: number[] = [];
+    const y = 0.016;
+
+    for (let i = 0; i < spine.length; i++) {
+      const t = i / (spine.length - 1);
+      const { x, z, tx, tz } = spine[i];
+      // Normal perpendicular to tangent in XZ plane
+      const nx = -tz;
+      const nz = tx;
+      const hw = halfWidthBase * (1 - t) + halfWidthTip * t;
+      positions.push(x + nx * hw, y, z + nz * hw);
+      positions.push(x - nx * hw, y, z - nz * hw);
+
+      if (i < spine.length - 1) {
+        const base = i * 2;
+        indices.push(base, base + 1, base + 2);
+        indices.push(base + 1, base + 3, base + 2);
+      }
     }
-    return {
-      points: pts,
-      underPoints: under,
-      color: turnDirection === 'heelside-right' ? '#ea580c' : '#059669',
-    };
+
+    // Add sleek flat triangular arrowhead at the end of the ribbon
+    const end = spine[spine.length - 1];
+    const headBaseIdx = positions.length / 3;
+    const nx = -end.tz;
+    const nz = end.tx;
+    const headHalfW = 0.135;
+    const headLen = 0.28;
+    const headBack = 0.04;
+
+    positions.push(
+      end.x - end.tx * headBack + nx * headHalfW,
+      y,
+      end.z - end.tz * headBack + nz * headHalfW,
+    );
+    positions.push(
+      end.x - end.tx * headBack - nx * headHalfW,
+      y,
+      end.z - end.tz * headBack - nz * headHalfW,
+    );
+    positions.push(end.x + end.tx * headLen, y, end.z + end.tz * headLen);
+    indices.push(headBaseIdx, headBaseIdx + 1, headBaseIdx + 2);
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+
+    const outline: [number, number, number][] = spine.map((p) => [p.x, y + 0.002, p.z]);
+    return { ribbonGeometry: geom, outlinePoints: outline };
   }, [turnRadiusM, turnDirection]);
 
-  return (
-    <group>
-      <Line
-        points={underPoints}
-        color="#0f172a"
-        lineWidth={5.0}
-        transparent
-        opacity={0.34}
-        toneMapped={false}
-      />
-      <Line
-        points={points}
-        color={color}
-        lineWidth={3.2}
-        dashed
-        dashSize={0.2}
-        gapSize={0.09}
-        toneMapped={false}
-      />
-    </group>
-  );
-}
+  useEffect(() => {
+    return () => {
+      ribbonGeometry.dispose();
+    };
+  }, [ribbonGeometry]);
 
-/**
- * Sleek Lead Foot (+X) directional arrow on the snow ahead of the snowboard nose.
- */
-function LeadFootArrow() {
   return (
-    <group position={[1.04, 0.022, 0]}>
-      <mesh rotation={[0, 0, -Math.PI / 2]}>
-        <cylinderGeometry args={[0.012, 0.012, 0.22, 14]} />
-        <meshPhysicalMaterial
-          color="#0284c7"
-          emissive="#0ea5e9"
-          emissiveIntensity={0.32}
-          roughness={0.22}
-          clearcoat={0.6}
+    <group name="cyan-trajectory-arrow">
+      <mesh geometry={ribbonGeometry} renderOrder={4}>
+        <meshBasicMaterial
+          color="#22d3ee"
+          transparent
+          opacity={0.56}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+          toneMapped={false}
         />
       </mesh>
-      <mesh position={[0.155, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
-        <coneGeometry args={[0.04, 0.1, 16]} />
-        <meshPhysicalMaterial
-          color="#0284c7"
-          emissive="#38bdf8"
-          emissiveIntensity={0.42}
-          roughness={0.2}
-          clearcoat={0.6}
-        />
-      </mesh>
+      <Line
+        points={outlinePoints}
+        color="#67e8f9"
+        lineWidth={1.8}
+        transparent
+        opacity={0.85}
+        toneMapped={false}
+      />
     </group>
   );
 }
@@ -531,29 +663,32 @@ function SnowboardStageInner({
           <group rotation={[0, 0, -slopePitchRad]}>
             <AlpineSlopeTerrain />
 
-            {/* Soft grounded contact shadow beneath the snowboard & rider */}
+            {/* Cool glacial-blue grounded contact shadow beneath the snowboard & rider */}
             <ContactShadows
               position={[0, 0.002, 0]}
-              opacity={0.38}
+              opacity={0.34}
               scale={isSideBySide ? 6.4 : 3.4}
-              blur={2.2}
+              blur={2.4}
               near={0.025}
               far={2.2}
               resolution={256}
               frames={Infinity}
-              color="#1e3a5f"
+              color="#3b6ea5"
             />
 
             {/* Standard Reference Rider — kept stably mounted across sideBySide toggles */}
             <group position={[0, 0, isSideBySide ? -SIDE_BY_SIDE_OFFSET_Z : 0]}>
-              <PredictedTrajectoryArc
+              <TranslucentCyanTrajectoryArrow
                 turnRadiusM={simulation.turnRadiusM}
                 turnDirection={simulation.turnDirection}
               />
-              <LeadFootArrow />
-              <ComSnowProjectionRing
+              <ComSnowProjectionEllipse
                 com={simulation.skeleton.com}
                 edgeRollRad={edgeRollRad}
+              />
+              <EdgeAngleIndicator
+                edgeAngleDeg={params.edgeAngleDeg}
+                activeEdge={simulation.activeEdge}
               />
               <group
                 position={[0, Math.abs(Math.sin(edgeRollRad)) * 0.135, 0]}
@@ -623,7 +758,7 @@ function SnowboardStageInner({
         <div
           role="group"
           aria-label="单指视角微调控制"
-          className="absolute bottom-2 right-2 z-10 flex items-center gap-1 rounded-xl border border-white/15 bg-slate-950/80 p-1 text-slate-200 shadow-lg backdrop-blur-xl lg:bottom-[110px] lg:left-4 lg:right-auto"
+          className="absolute bottom-2 right-2 z-10 flex items-center gap-1 rounded-xl border border-white/12 bg-[#0a101f]/78 p-1 text-slate-200 shadow-lg backdrop-blur-2xl lg:bottom-[68px] lg:left-4 lg:right-auto"
         >
           <button
             type="button"

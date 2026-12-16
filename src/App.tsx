@@ -242,11 +242,11 @@ export function App() {
       </header>
 
       {/* ================================================================
-          DESKTOP TOP FLOATING PILL BAR (>= 1024px)
+          DESKTOP TOP FLOATING FROSTED-OBSIDIAN PILL BAR (>= 1024px)
       ================================================================ */}
       <header className="pointer-events-none fixed inset-x-4 top-4 z-20 hidden items-center justify-between gap-3 lg:flex">
         {/* Left Brand Pill */}
-        <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-white/15 bg-slate-950/85 px-3.5 py-2 shadow-2xl backdrop-blur-xl">
+        <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-white/12 bg-[#0a101f]/80 px-3.5 py-2 shadow-[0_10px_32px_rgba(2,6,23,0.48)] backdrop-blur-2xl">
           <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]" />
           <h1 className="text-xs font-semibold tracking-tight text-white">
             Alpine Studio · Goofy
@@ -260,7 +260,7 @@ export function App() {
         {/* Center 5-Module Segmented Switcher Pill */}
         <nav
           aria-label="主功能导航"
-          className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/15 bg-slate-950/80 p-1 shadow-2xl backdrop-blur-xl"
+          className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/12 bg-[#0a101f]/80 p-1 shadow-[0_10px_32px_rgba(2,6,23,0.48)] backdrop-blur-2xl"
         >
           {NAV_MODULES.map((m) => {
             const Icon = m.icon;
@@ -304,7 +304,7 @@ export function App() {
           onClick={() => setDrawerOpen((v) => !v)}
           aria-expanded={drawerOpen}
           aria-controls="inspector-drawer"
-          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/85 px-3.5 py-2 text-xs font-medium text-slate-100 shadow-2xl backdrop-blur-xl transition hover:border-sky-400/50 hover:bg-slate-900/90"
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-[#0a101f]/80 px-3.5 py-2 text-xs font-medium text-slate-100 shadow-[0_10px_32px_rgba(2,6,23,0.48)] backdrop-blur-2xl transition hover:border-sky-400/50 hover:bg-slate-900/90"
         >
           {drawerOpen ? (
             <>
@@ -477,7 +477,7 @@ export function App() {
           aria-label="模块控制与教学面板"
           aria-hidden={!drawerOpen}
           inert={!drawerOpen}
-          className={`alpine-scroll rounded-2xl border border-white/15 bg-slate-950/90 p-3.5 shadow-2xl backdrop-blur-xl transition-all duration-200 sm:p-5 lg:fixed lg:right-4 lg:top-[72px] lg:z-20 lg:max-h-[calc(100vh-148px)] lg:w-[400px] lg:overflow-y-auto xl:w-[420px] ${
+          className={`alpine-scroll rounded-2xl border border-white/12 bg-[#0a101f]/86 p-3.5 shadow-[0_14px_40px_rgba(2,6,23,0.55)] backdrop-blur-2xl transition-all duration-200 sm:p-5 lg:fixed lg:right-4 lg:top-[72px] lg:z-20 lg:max-h-[calc(100vh-160px)] lg:w-[400px] lg:overflow-y-auto xl:w-[420px] ${
             drawerOpen
               ? 'lg:translate-x-0 lg:opacity-100'
               : 'lg:pointer-events-none lg:translate-x-8 lg:opacity-0'
@@ -499,11 +499,10 @@ export function App() {
       </main>
 
       {/* ================================================================
-          DESKTOP BOTTOM FLOATING HUD DOCK (>= 1024px)
+          DESKTOP BOTTOM-LEFT FLOATING CAMERA + X-RAY PILL (>= 1024px)
       ================================================================ */}
-      <div className="pointer-events-none fixed bottom-4 left-4 z-20 hidden flex-col items-start gap-2 lg:flex">
-        {/* Camera & View Pill Bar */}
-        <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-full border border-white/15 bg-slate-950/80 p-1 shadow-2xl backdrop-blur-xl">
+      <div className="pointer-events-none fixed bottom-4 left-4 z-20 hidden lg:flex">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-full border border-white/12 bg-[#0a101f]/80 p-1 shadow-[0_10px_32px_rgba(2,6,23,0.48)] backdrop-blur-2xl">
           <div className="flex items-center gap-0.5" role="group" aria-label="3D 相机视角预设">
             {CAMERA_OPTIONS.map((c) => {
               const active = cameraPreset === c.id;
@@ -513,9 +512,9 @@ export function App() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setCameraPreset(c.id)}
-                  className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                  className={`rounded-full px-2.5 py-1.5 text-[11px] font-medium transition ${
                     active
-                      ? 'bg-sky-400 text-slate-950'
+                      ? 'bg-sky-400 text-slate-950 shadow-sm'
                       : 'text-slate-200 hover:bg-white/10 hover:text-white'
                   }`}
                 >
@@ -531,7 +530,7 @@ export function App() {
             type="button"
             aria-pressed={showSkeletonOverlay}
             onClick={() => setShowSkeletonOverlay(!showSkeletonOverlay)}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition ${
               showSkeletonOverlay
                 ? 'bg-amber-400 text-slate-950 shadow-sm'
                 : 'text-slate-200 hover:bg-white/10 hover:text-white'
@@ -545,7 +544,7 @@ export function App() {
             type="button"
             aria-pressed={compareMode !== 'standard'}
             onClick={cycleCompareMode}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition ${
               compareMode !== 'standard'
                 ? 'bg-rose-500 text-white shadow-sm'
                 : 'text-slate-200 hover:bg-white/10 hover:text-white'
@@ -559,44 +558,39 @@ export function App() {
                 : '错误示范中'}
           </button>
         </div>
+      </div>
 
-        {/* Compact Telemetry Strip Pill */}
-        <div
-          aria-label="实时生物力学遥测条"
-          className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-2xl border border-white/15 bg-slate-950/80 px-4 py-2.5 shadow-2xl backdrop-blur-xl"
-        >
-          <TelemetryItem label="板刃" value={edgeLabel} accent={edgeAccent} />
-          <span className="h-6 w-px bg-white/10" />
-          <TelemetryItem
-            label="前后脚 (右/左)"
-            value={`${simulation.frontFootPressurePct}% / ${simulation.rearFootPressurePct}%`}
-            accent="text-sky-300"
-          />
-          <span className="h-6 w-px bg-white/10" />
-          <TelemetryItem
-            label="抓地 / 平衡"
-            value={`${simulation.edgeGripScore} / ${simulation.balanceScore}`}
-          />
-          <span className="h-6 w-px bg-white/10" />
-          <TelemetryItem
-            label="卡刃风险"
-            value={`${simulation.catchEdgeRisk}%`}
-            danger={simulation.catchEdgeRisk >= 60}
-          />
-          <span className="h-6 w-px bg-white/10" />
-          <TelemetryItem
-            label="转弯半径"
-            value={simulation.turnRadiusM ? `${simulation.turnRadiusM} m` : '直滑'}
-          />
-          <span className="hidden h-6 w-px bg-white/10 xl:inline-block" />
-          <div className="hidden items-center gap-2 text-[11px] tabular-nums text-slate-300 xl:flex">
-            <span>坡度 {activeParams.slopeAngleDeg}°</span>
-            <span className="text-white/20">·</span>
-            <span>
-              刃角 {activeParams.edgeAngleDeg > 0 ? `+${activeParams.edgeAngleDeg}` : activeParams.edgeAngleDeg}°
-            </span>
-          </div>
-        </div>
+      {/* ================================================================
+          DESKTOP BOTTOM-RIGHT COMPACT TELEMETRY CARDS (>= 1024px)
+      ================================================================ */}
+      <div
+        aria-label="实时生物力学遥测条"
+        className="pointer-events-none fixed bottom-4 right-4 z-20 hidden items-stretch gap-1.5 lg:flex"
+      >
+        <TelemetryCard label="板刃" value={edgeLabel} accent={edgeAccent} />
+        <TelemetryCard
+          label="前后脚 (右/左)"
+          value={`${simulation.frontFootPressurePct}% / ${simulation.rearFootPressurePct}%`}
+          accent="text-sky-300"
+        />
+        <TelemetryCard
+          label="抓地 / 平衡"
+          value={`${simulation.edgeGripScore} / ${simulation.balanceScore}`}
+        />
+        <TelemetryCard
+          label="卡刃风险"
+          value={`${simulation.catchEdgeRisk}%`}
+          danger={simulation.catchEdgeRisk >= 60}
+        />
+        <TelemetryCard
+          label="转弯 / 刃角"
+          value={
+            simulation.turnRadiusM
+              ? `${simulation.turnRadiusM}m · ${activeParams.edgeAngleDeg > 0 ? `+${activeParams.edgeAngleDeg}` : activeParams.edgeAngleDeg}°`
+              : `直滑 · ${activeParams.edgeAngleDeg > 0 ? `+${activeParams.edgeAngleDeg}` : activeParams.edgeAngleDeg}°`
+          }
+          className="hidden xl:flex"
+        />
       </div>
 
       {/* ================================================================
@@ -632,22 +626,30 @@ export function App() {
   );
 }
 
-function TelemetryItem({
+function TelemetryCard({
   label,
   value,
   danger = false,
   accent,
+  className = '',
 }: {
   label: string;
   value: string;
   danger?: boolean;
   accent?: string;
+  className?: string;
 }) {
   return (
-    <div className={danger ? 'rounded-lg bg-rose-500/20 px-2 py-0.5' : ''}>
-      <div className="text-[10px] font-medium text-slate-300">{label}</div>
+    <div
+      className={`pointer-events-auto flex flex-col justify-center rounded-xl border px-3 py-2 shadow-[0_10px_28px_rgba(2,6,23,0.45)] backdrop-blur-2xl ${
+        danger
+          ? 'border-rose-400/60 bg-rose-950/85'
+          : 'border-white/12 bg-[#0a101f]/82'
+      } ${className}`}
+    >
+      <div className="text-[10px] font-medium leading-tight text-slate-300">{label}</div>
       <div
-        className={`flex items-center gap-1 text-xs font-semibold tabular-nums ${
+        className={`mt-0.5 flex items-center gap-1 whitespace-nowrap text-xs font-semibold tabular-nums ${
           danger ? 'text-rose-200' : accent ?? 'text-white'
         }`}
       >
