@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo } from 'react';
-import { Environment, Lightformer, Sky } from '@react-three/drei';
+import { Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 
 interface PisteCorduroyTextures {
@@ -485,54 +485,115 @@ function AlpineSlalomFlagGate({
 }
 
 /**
+ * Procedural daytime Alpine Blue Sky Dome (fog: false, toneMapped: false)
+ * so scene fog and ACESFilmic desaturation can never wash the sky above peaks into overcast white.
+ */
+function AlpineBlueSkyDome() {
+  const skyMaterial = useMemo(() => {
+    return new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      toneMapped: false,
+      uniforms: {
+        uZenithColor: { value: new THREE.Color('#1a56c4') },
+        uMidSkyColor: { value: new THREE.Color('#3b8be8') },
+        uLowSkyColor: { value: new THREE.Color('#7cc2fa') },
+        uHorizonColor: { value: new THREE.Color('#c8e5fc') },
+        uSunDir: { value: new THREE.Vector3(-9.5, 8.6, -4.8).normalize() },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vWorldDir;
+        void main() {
+          vec4 worldPos = modelMatrix * vec4(position, 1.0);
+          vWorldDir = normalize(position);
+          gl_Position = projectionMatrix * viewMatrix * worldPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uZenithColor;
+        uniform vec3 uMidSkyColor;
+        uniform vec3 uLowSkyColor;
+        uniform vec3 uHorizonColor;
+        uniform vec3 uSunDir;
+        varying vec3 vWorldDir;
+
+        void main() {
+          vec3 dir = normalize(vWorldDir);
+          float h = clamp(dir.y, 0.0, 1.0);
+
+          // Crisp daytime alpine blue gradient: narrow bright horizon band rising quickly into vivid azure & cobalt
+          vec3 col = mix(uHorizonColor, uLowSkyColor, smoothstep(0.0, 0.09, h));
+          col = mix(col, uMidSkyColor, smoothstep(0.07, 0.28, h));
+          col = mix(col, uZenithColor, smoothstep(0.26, 0.78, h));
+
+          // Subtle crisp alpine solar halo without washing out the opposite sky
+          float sunDot = max(dot(dir, uSunDir), 0.0);
+          float sunHalo = pow(sunDot, 18.0) * 0.22 + pow(sunDot, 180.0) * 0.55;
+          col += vec3(1.0, 0.96, 0.88) * sunHalo;
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      skyMaterial.dispose();
+    };
+  }, [skyMaterial]);
+
+  return (
+    <mesh name="alpine-blue-sky-dome" scale={230} renderOrder={-10} frustumCulled={false}>
+      <sphereGeometry args={[1, 32, 24]} />
+      <primitive object={skyMaterial} attach="material" />
+    </mesh>
+  );
+}
+
+/**
  * Daytime alpine sky, procedural offline IBL (<Environment> + <Lightformer>),
- * crisp directional sunlight with cool glacial-blue shadow fill, and aerial perspective fog.
+ * crisp cross-lit directional sunlight with cool glacial-blue shadow fill, and distant aerial perspective fog.
  */
 export const AlpineSkyAndMountains = memo(function AlpineSkyAndMountains() {
   return (
     <>
-      <color attach="background" args={['#5eaef2']} />
-      <fog attach="fog" args={['#a9d4f7', 88, 260]} />
+      <color attach="background" args={['#3b8be8']} />
+      <fog attach="fog" args={['#c2e0fa', 148, 390]} />
 
-      <Sky
-        distance={450000}
-        sunPosition={[45, 24, -28]}
-        turbidity={0.55}
-        rayleigh={2.4}
-        mieCoefficient={0.0018}
-        mieDirectionalG={0.78}
-      />
+      <AlpineBlueSkyDome />
 
       {/* 100% Offline Procedural IBL for realistic reflections on clearcoat deck, steel edges, helmet & goggles */}
       <Environment resolution={256} frames={1}>
         {/* Enclosing sky-dome sphere to eliminate black reflection voids */}
         <mesh scale={100}>
           <sphereGeometry args={[1, 24, 16]} />
-          <meshBasicMaterial color="#7cc0f5" side={THREE.BackSide} toneMapped={false} />
+          <meshBasicMaterial color="#4e9af0" side={THREE.BackSide} toneMapped={false} />
         </mesh>
         {/* Cool alpine zenith sky dome */}
         <Lightformer
           form="circle"
           intensity={1.35}
-          color="#93c5fd"
+          color="#60a5fa"
           position={[0, 18, 0]}
           rotation={[Math.PI / 2, 0, 0]}
           scale={28}
         />
-        {/* Warm direct alpine sun key panel */}
+        {/* Warm direct alpine sun key panel aligned with cross-lit directional sun */}
         <Lightformer
           form="circle"
-          intensity={3.6}
+          intensity={3.8}
           color="#fff7ed"
-          position={[18, 20, -14]}
+          position={[-16, 16, -9]}
           scale={8}
           target={[0, 0, 0]}
         />
         {/* Soft horizon sky fill (-X/+Z) */}
         <Lightformer
           form="rect"
-          intensity={1.1}
-          color="#dbeafe"
+          intensity={1.05}
+          color="#bae6fd"
           position={[-16, 6, 14]}
           scale={[24, 10, 1]}
           target={[0, 0, 0]}
@@ -540,7 +601,7 @@ export const AlpineSkyAndMountains = memo(function AlpineSkyAndMountains() {
         {/* Second horizon sky fill (+X/-Z) */}
         <Lightformer
           form="rect"
-          intensity={1.05}
+          intensity={1.0}
           color="#dbeafe"
           position={[16, 6, -14]}
           scale={[24, 10, 1]}
@@ -549,36 +610,36 @@ export const AlpineSkyAndMountains = memo(function AlpineSkyAndMountains() {
         {/* Bright glacial snow bounce floor */}
         <Lightformer
           form="rect"
-          intensity={1.0}
-          color="#f1f5f9"
+          intensity={0.95}
+          color="#e2eefb"
           position={[0, -6, 0]}
           rotation={[-Math.PI / 2, 0, 0]}
           scale={[36, 36, 1]}
         />
       </Environment>
 
-      {/* Cool alpine sky + glacial-blue snow bounce hemisphere light for crisp cool-blue cast shadows */}
-      <hemisphereLight args={['#93c5fd', '#7fa8d4', 0.68]} />
+      {/* Cool alpine sky + glacial-blue snow bounce hemisphere light for crisp cool-blue cast shadow troughs */}
+      <hemisphereLight args={['#8ec5fc', '#6696cc', 0.66]} />
 
-      {/* Crisp daytime alpine sun with tight shadow frustum for sharp cool-blue rider shadow on corduroy */}
+      {/* Cross-lit daytime alpine sun casting a crisp cool-blue rider+board shadow diagonally across the corduroy snow in 3/4, Front, and Nose views */}
       <directionalLight
-        position={[11, 10.5, -9.5]}
-        intensity={2.45}
-        color="#fffcf2"
+        position={[-9.5, 8.6, -4.8]}
+        intensity={2.65}
+        color="#fffaf0"
         castShadow
         shadow-bias={-0.0003}
         shadow-normalBias={0.015}
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-5.5}
-        shadow-camera-right={5.5}
-        shadow-camera-top={5.5}
-        shadow-camera-bottom={-5.5}
+        shadow-camera-left={-5.8}
+        shadow-camera-right={5.8}
+        shadow-camera-top={5.8}
+        shadow-camera-bottom={-5.8}
         shadow-camera-near={1}
-        shadow-camera-far={40}
+        shadow-camera-far={42}
       />
 
-      {/* Restrained cool alpine sky rim fill preserving crisp cast shadow contrast */}
-      <directionalLight position={[-12, 5.5, 11]} intensity={0.32} color="#bfdbfe" />
+      {/* Restrained cool alpine sky rim fill preserving crisp warm-sun / cool-shadow contrast */}
+      <directionalLight position={[11, 5.2, 10]} intensity={0.28} color="#93c5fd" />
     </>
   );
 });

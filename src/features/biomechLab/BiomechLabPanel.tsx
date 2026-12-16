@@ -733,6 +733,7 @@ export function BiomechLabPanel({
                       max={cfg.max}
                       step={cfg.step}
                       value={val}
+                      aria-label={cfg.label}
                       aria-valuetext={`${cfg.label} ${formatted}`}
                       onChange={(e) => {
                         setActivePresetId(null);

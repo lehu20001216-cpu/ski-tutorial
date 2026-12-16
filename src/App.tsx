@@ -61,6 +61,7 @@ export function App() {
   const showSkeletonOverlay = useAppStore((s) => s.showSkeletonOverlay);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
   const cameraResetSeq = useAppStore((s) => s.cameraResetSeq);
+  const scrollToTopSeq = useAppStore((s) => s.scrollToTopSeq);
   const storageError = useAppStore((s) => s.storageError);
 
   const setActiveModule = useAppStore((s) => s.setActiveModule);
@@ -153,6 +154,28 @@ export function App() {
     prevHighRiskRef.current = isHighRisk;
   }, [simulation.catchEdgeRisk]);
 
+  // Deterministic post-layout scroll-to-top on mobile M5->M2 jump (immune to scroll anchoring)
+  useEffect(() => {
+    if (scrollToTopSeq === 0) return;
+    const scrollTopNow = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    };
+    scrollTopNow();
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      scrollTopNow();
+      raf2 = window.requestAnimationFrame(() => {
+        scrollTopNow();
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [scrollToTopSeq, activeModule]);
+
   const cycleCompareMode = () => {
     setCompareMode(
       compareMode === 'standard'
@@ -164,7 +187,10 @@ export function App() {
   };
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden bg-slate-950 text-slate-100 lg:h-screen lg:overflow-hidden">
+    <div
+      style={{ overflowAnchor: 'none' }}
+      className="relative min-h-screen w-full overflow-x-hidden bg-slate-950 text-slate-100 lg:h-screen lg:overflow-hidden"
+    >
       {/* WCAG 2.2 Skip Link */}
       <a
         href="#main-content"

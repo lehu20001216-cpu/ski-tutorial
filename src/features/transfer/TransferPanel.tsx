@@ -24,6 +24,7 @@ export function TransferPanel() {
   const setPreviewErrorParams = useAppStore((s) => s.setPreviewErrorParams);
   const setCompareMode = useAppStore((s) => s.setCompareMode);
   const setActiveModule = useAppStore((s) => s.setActiveModule);
+  const requestScrollToTop = useAppStore((s) => s.requestScrollToTop);
 
   const card = useMemo(
     () => buildPocketFieldAid(selectedSkillId),
@@ -100,7 +101,7 @@ export function TransferPanel() {
     setPreviewErrorParams(card.redLine.errorParams);
     setCompareMode('sideBySide');
     setActiveModule('lesson3d');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    requestScrollToTop();
   };
 
   return (

@@ -88,6 +88,7 @@ export interface AppState {
   showSkeletonOverlay: boolean;
   cameraPreset: CameraPreset;
   cameraResetSeq: number;
+  scrollToTopSeq: number;
   timelineT: number;
   isPlaying: boolean;
   playbackSpeed: PlaybackSpeed;
@@ -108,6 +109,7 @@ export interface AppState {
   setCompareMode: (mode: CompareMode) => void;
   setShowSkeletonOverlay: (v: boolean) => void;
   setCameraPreset: (preset: CameraPreset) => void;
+  requestScrollToTop: () => void;
   setTimelineT: (t: number) => void;
   setIsPlaying: (playing: boolean) => void;
   setPlaybackSpeed: (speed: PlaybackSpeed) => void;
@@ -129,6 +131,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   showSkeletonOverlay: false,
   cameraPreset: 'threeQuarter',
   cameraResetSeq: 0,
+  scrollToTopSeq: 0,
   timelineT: 0,
   isPlaying: false,
   playbackSpeed: 0.5,
@@ -198,6 +201,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   setShowSkeletonOverlay: (showSkeletonOverlay) => set({ showSkeletonOverlay }),
   setCameraPreset: (cameraPreset) =>
     set((s) => ({ cameraPreset, cameraResetSeq: s.cameraResetSeq + 1 })),
+  requestScrollToTop: () =>
+    set((s) => ({ scrollToTopSeq: s.scrollToTopSeq + 1 })),
 
   setTimelineT: (t) => {
     const clamped = Math.max(0, Math.min(1, t));

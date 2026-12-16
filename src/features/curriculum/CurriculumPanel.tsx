@@ -84,7 +84,7 @@ export function CurriculumPanel() {
         <button
           type="button"
           onClick={() => selectSkill(recommendedSkill.id)}
-          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-300 transition hover:bg-sky-500/25"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-300 transition hover:bg-sky-500/25"
         >
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
           推荐：{recommendedSkill.titleZh}

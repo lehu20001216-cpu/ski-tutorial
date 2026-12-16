@@ -21,6 +21,7 @@ body,
   padding: 0;
   background-color: var(--alpine-canvas);
   color: #f1f5f9;
+  overflow-anchor: none;
 }
 
 :focus-visible {

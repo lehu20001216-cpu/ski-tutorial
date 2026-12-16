@@ -294,56 +294,103 @@ function getComGlowTexture(): THREE.CanvasTexture | null {
 }
 
 /**
- * Clean glowing amber COM snow projection concentric rings in slope-local coordinates
- * so it sits flush on the snow even during steep carving edge angles.
+ * Clean glowing amber COM snow projection concentric rings + strictly vertical world -Y plumb line
+ * in slope-local coordinates, connecting the exact 3D COM orb directly to the exact center of the
+ * amber projection ring in every flat, edged (+38° / -14°), and sloped state.
  */
-function ComSnowProjectionEllipse({
+function ComSnowProjectionAndPlumbLine({
   com,
   edgeRollRad,
+  slopePitchRad,
 }: {
   com: { x: number; y: number; z: number };
   edgeRollRad: number;
+  slopePitchRad: number;
 }) {
   const glowMap = useMemo(() => getComGlowTexture(), []);
-  const projectedZ = com.z * Math.cos(edgeRollRad) + com.y * Math.sin(edgeRollRad);
+
+  // Transform board-local COM through board lift & edge roll into slope-local space
+  const liftY = Math.abs(Math.sin(edgeRollRad)) * 0.135;
+  const slopeComX = com.x;
+  const slopeComY = com.y * Math.cos(edgeRollRad) - com.z * Math.sin(edgeRollRad) + liftY;
+  const slopeComZ = com.y * Math.sin(edgeRollRad) + com.z * Math.cos(edgeRollRad);
+
+  // Elevate ring slightly above dark board topsheet in flat stance (0°) so contrast stays crisp
+  const isOverFlatDeck =
+    Math.abs(edgeRollRad) < 0.09 && Math.abs(slopeComZ) < 0.18 && Math.abs(slopeComX) < 0.82;
+  const groundY = isOverFlatDeck ? 0.025 : 0.012;
+
+  // Project strictly along world -Y (gravity vector) onto slope plane y = groundY
+  const tanSlope = Math.tan(slopePitchRad);
+  const ringX = slopeComX + (slopeComY - groundY) * tanSlope;
+  const ringZ = slopeComZ;
+
+  // Plumb line cylinder transform connecting (slopeComX, slopeComY, slopeComZ) -> (ringX, groundY, ringZ)
+  const { plumbMid, plumbQuat, plumbLen } = useMemo(() => {
+    const top = new THREE.Vector3(slopeComX, slopeComY, slopeComZ);
+    const bot = new THREE.Vector3(ringX, groundY, ringZ);
+    const mid = top.clone().add(bot).multiplyScalar(0.5);
+    const dir = top.clone().sub(bot);
+    const len = Math.max(dir.length(), 0.001);
+    const quat = new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      dir.normalize(),
+    );
+    return { plumbMid: mid, plumbQuat: quat, plumbLen: len };
+  }, [slopeComX, slopeComY, slopeComZ, ringX, groundY, ringZ]);
 
   return (
-    <group position={[com.x, 0.012, projectedZ]} scale={[1.15, 1, 0.92]}>
-      {/* Soft radial glowing amber aura */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.125, 36]} />
-        <meshBasicMaterial
-          map={glowMap}
+    <group name="biomech-com-projection-plumb">
+      {/* Strictly vertical world -Y amber plumb line from COM orb straight to ground ring center */}
+      <mesh position={plumbMid} quaternion={plumbQuat} renderOrder={7}>
+        <cylinderGeometry args={[0.0042, 0.0042, plumbLen, 10]} />
+        <meshStandardMaterial
           color="#fbbf24"
-          transparent
-          opacity={0.62}
-          depthWrite={false}
+          emissive="#f59e0b"
+          emissiveIntensity={0.85}
+          roughness={0.22}
           toneMapped={false}
         />
       </mesh>
-      {/* Crisp inner concentric amber ring */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0015, 0]}>
-        <ringGeometry args={[0.042, 0.052, 36]} />
-        <meshBasicMaterial
-          color="#f59e0b"
-          transparent
-          opacity={0.94}
-          side={THREE.DoubleSide}
-          toneMapped={false}
-        />
-      </mesh>
-      {/* Crisp outer concentric amber ring */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0012, 0]}>
-        <ringGeometry args={[0.082, 0.09, 36]} />
-        <meshBasicMaterial
-          color="#fbbf24"
-          transparent
-          opacity={0.58}
-          side={THREE.DoubleSide}
-          depthWrite={false}
-          toneMapped={false}
-        />
-      </mesh>
+
+      {/* Concentric amber ground projection ring centered at exact plumb-line touchdown */}
+      <group position={[ringX, groundY, ringZ]} scale={[1.15, 1, 0.92]}>
+        {/* Soft radial glowing amber aura */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={5}>
+          <circleGeometry args={[0.128, 36]} />
+          <meshBasicMaterial
+            map={glowMap}
+            color="#fbbf24"
+            transparent
+            opacity={isOverFlatDeck ? 0.78 : 0.64}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+        {/* Crisp inner concentric amber ring */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0018, 0]} renderOrder={6}>
+          <ringGeometry args={[0.04, 0.055, 36]} />
+          <meshBasicMaterial
+            color={isOverFlatDeck ? '#fef08a' : '#f59e0b'}
+            transparent
+            opacity={0.98}
+            side={THREE.DoubleSide}
+            toneMapped={false}
+          />
+        </mesh>
+        {/* Crisp outer concentric amber ring */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0014, 0]} renderOrder={6}>
+          <ringGeometry args={[0.08, 0.092, 36]} />
+          <meshBasicMaterial
+            color="#fbbf24"
+            transparent
+            opacity={isOverFlatDeck ? 0.78 : 0.62}
+            side={THREE.DoubleSide}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      </group>
     </group>
   );
 }
@@ -462,11 +509,11 @@ function TranslucentCyanTrajectoryArrow({
   const gradientTex = useMemo(() => getTrajectoryGradientTexture(), []);
 
   const { ribbonGeometry, outlinePoints } = useMemo(() => {
-    const startX = 0.82;
-    const arcLen = 0.92;
+    const startX = 0.8;
+    const arcLen = 0.62;
     const steps = 36;
-    const halfWidthBase = 0.044;
-    const halfWidthTip = 0.026;
+    const halfWidthBase = 0.042;
+    const halfWidthTip = 0.025;
 
     const spine: { x: number; z: number; tx: number; tz: number }[] = [];
     if (!turnRadiusM || turnDirection === 'straight') {
@@ -516,9 +563,9 @@ function TranslucentCyanTrajectoryArrow({
     const headBaseIdx = positions.length / 3;
     const nx = -end.tz;
     const nz = end.tx;
-    const headHalfW = 0.118;
-    const headLen = 0.24;
-    const wingBack = 0.055;
+    const headHalfW = 0.112;
+    const headLen = 0.2;
+    const wingBack = 0.05;
 
     // 0: center notch, 1: left wing, 2: right wing, 3: tip
     positions.push(end.x, y, end.z);
@@ -741,9 +788,10 @@ function SnowboardStageInner({
                 turnRadiusM={simulation.turnRadiusM}
                 turnDirection={simulation.turnDirection}
               />
-              <ComSnowProjectionEllipse
+              <ComSnowProjectionAndPlumbLine
                 com={simulation.skeleton.com}
                 edgeRollRad={edgeRollRad}
+                slopePitchRad={slopePitchRad}
               />
               <EdgeAngleIndicator
                 edgeAngleDeg={params.edgeAngleDeg}
