@@ -187,7 +187,7 @@ export function App() {
       {storageError && (
         <div
           role="alert"
-          className="fixed inset-x-3 top-14 z-40 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/60 bg-amber-950/95 px-3.5 py-2.5 text-xs text-amber-100 shadow-2xl backdrop-blur-xl lg:left-1/2 lg:right-auto lg:top-[72px] lg:w-[540px] lg:-translate-x-1/2"
+          className="fixed inset-x-3 top-14 z-40 flex items-center justify-between gap-3 rounded-xl border border-amber-400/60 bg-amber-950/95 px-3.5 py-2.5 text-xs text-amber-100 shadow-2xl backdrop-blur-xl lg:left-1/2 lg:right-auto lg:top-[72px] lg:w-auto lg:max-w-[460px] lg:-translate-x-1/2"
         >
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
@@ -197,7 +197,7 @@ export function App() {
             type="button"
             onClick={dismissStorageError}
             aria-label="关闭存储警告"
-            className="rounded-lg p-1 text-amber-200 hover:bg-amber-800/60"
+            className="shrink-0 rounded-lg p-1 text-amber-200 hover:bg-amber-800/60"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

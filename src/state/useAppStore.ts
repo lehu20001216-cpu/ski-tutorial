@@ -75,7 +75,7 @@ function savePersisted(state: PersistedState): string | null {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     return null;
   } catch {
-    return '本地存储空间不足或被浏览器拦截，学习标记与随手记暂仅保存在当前会话中。';
+    return '本地存储受限，学习标记与随身备忘仅在本次会话保留。';
   }
 }
 
