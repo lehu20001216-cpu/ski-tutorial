@@ -181,12 +181,14 @@ export function SnowboardMesh({
 
   return (
     <group name={ghostMode ? 'goofy-snowboard-ghost' : 'goofy-snowboard'}>
-      {/* Contoured main board deck — matte carbon-navy freeride base */}
+      {/* Contoured main board deck — matte carbon-navy freeride base with clearcoat */}
       <mesh geometry={SHARED_DECK_GEOMETRY} castShadow={!ghostMode} receiveShadow={!ghostMode}>
-        <meshStandardMaterial
+        <meshPhysicalMaterial
           color={ghostMode ? '#be123c' : '#111827'}
-          roughness={0.34}
-          metalness={0.26}
+          roughness={0.32}
+          metalness={0.28}
+          clearcoat={ghostMode ? 0 : 0.85}
+          clearcoatRoughness={0.14}
           transparent={ghostMode}
           opacity={ghostMode ? 0.42 : 1}
           depthWrite={!ghostMode}

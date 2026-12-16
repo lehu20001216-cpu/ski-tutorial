@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
-import { Line, OrbitControls } from '@react-three/drei';
+import { ContactShadows, Line, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type {
   BiomechControlParams,
@@ -240,28 +240,30 @@ function PredictedTrajectoryArc({
 }
 
 /**
- * High-contrast Lead Foot (+X) directional arrow with dark navy collar so it pops cleanly over snow.
+ * Sleek Lead Foot (+X) directional arrow on the snow ahead of the snowboard nose.
  */
 function LeadFootArrow() {
   return (
-    <group position={[1.08, 0.024, 0]}>
-      {/* Dark navy outline collar */}
-      <mesh rotation={[0, 0, -Math.PI / 2]} position={[0, -0.004, 0]}>
-        <cylinderGeometry args={[0.024, 0.024, 0.3, 12]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.6} />
-      </mesh>
-      <mesh position={[0.185, -0.004, 0]} rotation={[0, 0, -Math.PI / 2]}>
-        <coneGeometry args={[0.064, 0.145, 14]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.6} />
-      </mesh>
-      {/* Crisp sky-blue arrow */}
+    <group position={[1.06, 0.022, 0]}>
       <mesh rotation={[0, 0, -Math.PI / 2]}>
-        <cylinderGeometry args={[0.016, 0.016, 0.28, 12]} />
-        <meshStandardMaterial color="#0284c7" emissive="#38bdf8" emissiveIntensity={0.45} />
+        <cylinderGeometry args={[0.013, 0.013, 0.26, 14]} />
+        <meshPhysicalMaterial
+          color="#0284c7"
+          emissive="#0ea5e9"
+          emissiveIntensity={0.35}
+          roughness={0.22}
+          clearcoat={0.6}
+        />
       </mesh>
-      <mesh position={[0.185, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
-        <coneGeometry args={[0.05, 0.128, 14]} />
-        <meshStandardMaterial color="#0284c7" emissive="#38bdf8" emissiveIntensity={0.55} />
+      <mesh position={[0.175, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
+        <coneGeometry args={[0.044, 0.115, 16]} />
+        <meshPhysicalMaterial
+          color="#0284c7"
+          emissive="#38bdf8"
+          emissiveIntensity={0.45}
+          roughness={0.2}
+          clearcoat={0.6}
+        />
       </mesh>
     </group>
   );
@@ -324,7 +326,12 @@ export function SnowboardStage({
           frameloop="demand"
           shadows
           dpr={[1, 2]}
-          camera={{ position: CAMERA_PRESETS.threeQuarter, fov: 42, near: 0.1, far: 260 }}
+          gl={{
+            antialias: true,
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: 1.05,
+          }}
+          camera={{ position: CAMERA_PRESETS.threeQuarter, fov: 42, near: 0.1, far: 300 }}
         >
           {/* Daytime Alpine Sky, Sunlight, Fog & Distant Mountain Range */}
           <AlpineSkyAndMountains />
@@ -359,6 +366,18 @@ export function SnowboardStage({
           {/* Tilted Groomed Alpine Snow Piste Group */}
           <group rotation={[0, 0, -slopePitchRad]}>
             <AlpineSlopeTerrain />
+
+            {/* Soft grounded contact shadow beneath the snowboard & rider */}
+            <ContactShadows
+              position={[0, 0.002, 0]}
+              opacity={0.48}
+              scale={isSideBySide ? 5.2 : 3.4}
+              blur={2.2}
+              far={2.2}
+              resolution={256}
+              frames={Infinity}
+              color="#1e3a5f"
+            />
 
             {/* Fall-line chevrons */}
             <FallLineChevrons headingDeg={params.boardHeadingDeg} />
