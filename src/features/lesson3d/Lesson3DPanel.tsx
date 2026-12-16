@@ -91,7 +91,7 @@ export function Lesson3DPanel() {
   return (
     <div className="space-y-4">
       {/* Skill Title & External Focus */}
-      <div className="rounded-xl border border-slate-700/60 bg-[#131d31] p-3.5">
+      <div className="rounded-xl border border-white/10 bg-slate-900/75 p-3.5">
         <div className="flex items-center justify-between gap-2 text-[11px] text-sky-300">
           <span>{skill.stageLabel}</span>
           <span className="tabular-nums text-slate-300">
@@ -111,7 +111,7 @@ export function Lesson3DPanel() {
       </div>
 
       {/* 3-Way Comparison Mode Selector */}
-      <div className="rounded-xl border border-slate-700/60 bg-[#0f172a] p-3">
+      <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3">
         <div className="mb-2 flex items-center justify-between">
           <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
             <Columns2 className="h-3.5 w-3.5 text-sky-400" />
@@ -133,7 +133,7 @@ export function Lesson3DPanel() {
                     ? opt.id === 'standard'
                       ? 'border-sky-400 bg-sky-500/20 text-sky-200'
                       : 'border-rose-400 bg-rose-500/20 text-rose-200'
-                    : 'border-slate-700/70 bg-[#131d31] text-slate-300 hover:border-slate-500'
+                    : 'border-white/10 bg-slate-900/75 text-slate-300 hover:border-slate-500'
                 }`}
               >
                 {opt.label}
@@ -150,7 +150,7 @@ export function Lesson3DPanel() {
       </div>
 
       {/* Timeline Playback Bar */}
-      <div className="space-y-3 rounded-xl border border-slate-700/60 bg-[#131d31] p-3.5">
+      <div className="space-y-3 rounded-xl border border-white/10 bg-slate-900/75 p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <button
@@ -166,7 +166,7 @@ export function Lesson3DPanel() {
               type="button"
               onClick={() => stepFrame(-0.05)}
               aria-label="后退 5%"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#0f172a] px-2 py-1.5 text-xs text-slate-200 hover:border-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1.5 text-xs text-slate-200 hover:border-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             >
               <SkipBack className="h-3.5 w-3.5" />
               -5%
@@ -175,7 +175,7 @@ export function Lesson3DPanel() {
               type="button"
               onClick={() => stepFrame(0.05)}
               aria-label="前进 5%"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#0f172a] px-2 py-1.5 text-xs text-slate-200 hover:border-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1.5 text-xs text-slate-200 hover:border-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             >
               +5%
               <SkipForward className="h-3.5 w-3.5" />
@@ -183,7 +183,7 @@ export function Lesson3DPanel() {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <div className="flex rounded-lg border border-slate-700 bg-[#0f172a] p-0.5" role="group" aria-label="播放速度">
+            <div className="flex rounded-lg border border-slate-700 bg-slate-950/60 p-0.5" role="group" aria-label="播放速度">
               {SPEED_OPTIONS.map((sp) => (
                 <button
                   key={sp}
@@ -208,7 +208,7 @@ export function Lesson3DPanel() {
               className={`rounded-lg border p-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                 loopPlayback
                   ? 'border-sky-400/60 bg-sky-500/20 text-sky-300'
-                  : 'border-slate-700 bg-[#0f172a] text-slate-400 hover:text-slate-200'
+                  : 'border-slate-700 bg-slate-950/60 text-slate-400 hover:text-slate-200'
               }`}
             >
               <Repeat className="h-3.5 w-3.5" />
@@ -262,7 +262,7 @@ export function Lesson3DPanel() {
                 className={`w-full rounded-lg border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                   active
                     ? 'border-sky-400 bg-sky-500/15'
-                    : 'border-slate-700/60 bg-[#0f172a] hover:border-slate-500'
+                    : 'border-white/10 bg-slate-950/60 hover:border-slate-500'
                 }`}
               >
                 <div className="flex items-center justify-between text-xs font-medium">
@@ -281,7 +281,7 @@ export function Lesson3DPanel() {
       </div>
 
       {/* Cognitive Study Confirmation (Never upgrades on-snow mastery) */}
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-700/60 bg-[#0f172a] p-3">
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-950/60 p-3">
         <div className="text-xs text-slate-300">
           <div className="font-medium text-slate-100">认知预习打卡（仅记录已看懂要领）</div>
           <div className="text-[11px] text-slate-400">

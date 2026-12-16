@@ -115,7 +115,7 @@ export function CurriculumPanel({ transferSummaries }: CurriculumPanelProps) {
       </div>
 
       {/* Selected Skill Inspector Card */}
-      <div className="rounded-xl border border-slate-700/60 bg-[#131d31] p-3.5 shadow-sm">
+      <div className="rounded-xl border border-white/10 bg-slate-900/75 p-3.5 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <div className="flex items-center gap-2 text-[11px] text-sky-300">
@@ -203,7 +203,7 @@ export function CurriculumPanel({ transferSummaries }: CurriculumPanelProps) {
         </div>
 
         {/* External-focus cue & KR goal */}
-        <div className="mt-3 space-y-1.5 rounded-lg border border-slate-700/50 bg-[#0f172a] p-2.5 text-xs">
+        <div className="mt-3 space-y-1.5 rounded-lg border border-white/10 bg-slate-950/60 p-2.5 text-xs">
           <p className="text-slate-200">
             <span className="font-medium text-sky-300">外部注意提示：</span>
             {selectedSkill.externalFocusCue}
@@ -227,7 +227,7 @@ export function CurriculumPanel({ transferSummaries }: CurriculumPanelProps) {
           <button
             type="button"
             onClick={() => setActiveModule('biomechLab')}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-600 bg-[#0f172a] px-3 py-1.5 text-xs font-medium text-slate-100 transition hover:border-sky-400/60 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-600 bg-slate-950/60 px-3 py-1.5 text-xs font-medium text-slate-100 transition hover:border-sky-400/60 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
             <Sliders className="h-3.5 w-3.5 text-sky-300" />
             加载到生物力学实验室
@@ -243,7 +243,7 @@ export function CurriculumPanel({ transferSummaries }: CurriculumPanelProps) {
           return (
             <div
               key={stage.id}
-              className="rounded-xl border border-slate-700/50 bg-[#0f172a]/90 p-3"
+              className="rounded-xl border border-white/10 bg-slate-900/65 p-3"
             >
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
@@ -281,7 +281,7 @@ export function CurriculumPanel({ transferSummaries }: CurriculumPanelProps) {
                       className={`group rounded-lg border p-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                         selected
                           ? 'border-sky-400 bg-sky-500/15 shadow-[0_0_0_1px_rgba(56,189,248,0.25)]'
-                          : 'border-slate-700/60 bg-[#131d31]/90 hover:border-slate-500'
+                          : 'border-white/10 bg-slate-900/75 hover:border-slate-500'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5">

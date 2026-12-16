@@ -1,11 +1,15 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Bone,
   BookOpen,
   ChevronDown,
   ChevronUp,
+  Columns2,
   Eye,
   Mountain,
+  PanelRightClose,
+  PanelRightOpen,
   Sliders,
 } from 'lucide-react';
 import { evaluateBiomechanics } from '@/domain/biomechanicsEngine';
@@ -32,19 +36,19 @@ const NAV_MODULES: {
   shortLabel: string;
   icon: typeof BookOpen;
 }[] = [
-  { id: 'curriculum', label: '1. CASI 技能树', shortLabel: '技能树', icon: BookOpen },
-  { id: 'lesson3d', label: '2. 3D 示教', shortLabel: '3D示教', icon: Eye },
-  { id: 'biomechLab', label: '3. 生物力学实验室', shortLabel: '实验室', icon: Sliders },
-  { id: 'diagnostics', label: '4. 动作诊断纠错', shortLabel: '诊断', icon: AlertTriangle },
-  { id: 'transfer', label: '5. 雪场技能迁移', shortLabel: '雪场', icon: Mountain },
+  { id: 'curriculum', label: '1. 课程', shortLabel: '课程', icon: BookOpen },
+  { id: 'lesson3d', label: '2. 3D示教', shortLabel: '3D示教', icon: Eye },
+  { id: 'biomechLab', label: '3. 实验室', shortLabel: '实验室', icon: Sliders },
+  { id: 'diagnostics', label: '4. 诊断', shortLabel: '诊断', icon: AlertTriangle },
+  { id: 'transfer', label: '5. 雪场迁移', shortLabel: '雪场', icon: Mountain },
 ];
 
 const CAMERA_OPTIONS: { id: CameraPreset; label: string }[] = [
-  { id: 'threeQuarter', label: '3/4 视角' },
+  { id: 'threeQuarter', label: '3/4视角' },
   { id: 'sideToe', label: '前刃正视' },
-  { id: 'frontNose', label: '板头视角' },
-  { id: 'rearTail', label: '板尾视角' },
-  { id: 'topDown', label: '俯视轨迹' },
+  { id: 'frontNose', label: '板头' },
+  { id: 'rearTail', label: '板尾' },
+  { id: 'topDown', label: '俯视' },
 ];
 
 export function App() {
@@ -62,6 +66,8 @@ export function App() {
   const setShowSkeletonOverlay = useAppStore((s) => s.setShowSkeletonOverlay);
   const setCompareMode = useAppStore((s) => s.setCompareMode);
 
+  // Desktop Focus Mode: collapse right inspector drawer to admire full-screen 3D ski resort
+  const [drawerOpen, setDrawerOpen] = useState(true);
   // Mobile on-snow battery saver: default-collapse 3D viewport when in M5 (transfer)
   const [mobileTransferStageOpen, setMobileTransferStageOpen] = useState(false);
 
@@ -103,49 +109,56 @@ export function App() {
   const collapseStageOnMobile =
     activeModule === 'transfer' && !mobileTransferStageOpen;
 
+  const edgeLabel =
+    simulation.activeEdge === 'heel'
+      ? '后刃 · 右转'
+      : simulation.activeEdge === 'toe'
+        ? '前刃 · 左转'
+        : '平放雪板';
+
+  const edgeAccent =
+    simulation.activeEdge === 'heel'
+      ? 'text-orange-400'
+      : simulation.activeEdge === 'toe'
+        ? 'text-emerald-400'
+        : 'text-sky-300';
+
   const liveAnnouncement = useMemo(() => {
-    const edgeText =
-      simulation.activeEdge === 'heel'
-        ? '后刃右转'
-        : simulation.activeEdge === 'toe'
-          ? '前刃左转'
-          : '平放雪板';
     const faultText =
       liveFaults.length > 0
         ? `检测到 ${liveFaults.length} 项动作预警：${liveFaults.map((f) => f.titleZh).join('、')}`
         : '姿态稳定无高危错误';
-    return `${edgeText}，前脚压力 ${simulation.frontFootPressurePct}%，卡刃风险 ${simulation.catchEdgeRisk}%。${faultText}`;
-  }, [simulation, liveFaults]);
+    return `${edgeLabel}，前脚压力 ${simulation.frontFootPressurePct}%，卡刃风险 ${simulation.catchEdgeRisk}%。${faultText}`;
+  }, [edgeLabel, simulation, liveFaults]);
+
+  const cycleCompareMode = () => {
+    setCompareMode(
+      compareMode === 'standard'
+        ? 'sideBySide'
+        : compareMode === 'sideBySide'
+          ? 'error'
+          : 'standard',
+    );
+  };
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-hidden bg-[#070b14] text-slate-100 lg:h-screen lg:overflow-hidden">
+    <div className="relative min-h-screen w-full overflow-x-hidden bg-slate-950 text-slate-100 lg:h-screen lg:overflow-hidden">
       {/* Screen-reader live telemetry announcements */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {liveAnnouncement}
       </div>
 
-      {/* Top Studio Header */}
-      <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-700/60 bg-[#0f172a]/90 px-3 py-2.5 backdrop-blur-md sm:px-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]" />
-            <h1 className="truncate text-sm font-semibold tracking-tight text-slate-100 sm:text-base">
-              Alpine Precision Telemetry Studio
-            </h1>
-            <span className="hidden rounded border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-sky-300 sm:inline-block">
-              CASI QuickRide · Goofy
-            </span>
-          </div>
-          <p className="truncate text-[11px] text-slate-300">
-            右脚在前 (+X) · 生物力学遥测与真实雪场技能迁移系统
-          </p>
+      {/* ================================================================
+          MOBILE / TABLET HEADER (< 1024px)
+      ================================================================ */}
+      <header className="flex items-center justify-between gap-2 border-b border-white/10 bg-slate-950/90 px-3 py-2.5 backdrop-blur-xl lg:hidden">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]" />
+          <h1 className="truncate text-sm font-semibold tracking-tight text-white">
+            Alpine Studio · Goofy
+          </h1>
         </div>
-
-        {/* Desktop / Tablet Navigation */}
-        <nav
-          aria-label="主功能导航"
-          className="hidden flex-wrap gap-1.5 md:flex"
-        >
+        <div className="hidden items-center gap-1 md:flex" role="navigation" aria-label="平板主功能导航">
           {NAV_MODULES.map((m) => {
             const Icon = m.icon;
             const active = activeModule === m.id;
@@ -155,20 +168,70 @@ export function App() {
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => setActiveModule(m.id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                   active
-                    ? 'bg-sky-500 text-slate-950 shadow-sm'
-                    : 'border border-slate-700/60 bg-[#131d31] text-slate-200 hover:border-slate-500 hover:text-white'
+                    ? 'bg-sky-400 text-slate-950'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {m.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+        <span className="shrink-0 rounded-full border border-sky-400/30 bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-300 md:hidden">
+          右脚在前 +X
+        </span>
+      </header>
+
+      {/* ================================================================
+          DESKTOP TOP FLOATING PILL BAR (>= 1024px)
+      ================================================================ */}
+      <header className="pointer-events-none fixed inset-x-4 top-4 z-20 hidden items-center justify-between gap-3 lg:flex">
+        {/* Left Brand Pill */}
+        <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-white/15 bg-slate-950/80 px-3.5 py-2 shadow-2xl backdrop-blur-xl">
+          <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]" />
+          <span className="text-xs font-semibold tracking-tight text-white">
+            Alpine Studio · Goofy
+          </span>
+          <span className="h-3 w-px bg-white/15" />
+          <span className="text-[11px] font-medium text-sky-300">
+            右脚在前 (+X)
+          </span>
+        </div>
+
+        {/* Center 5-Module Segmented Switcher Pill */}
+        <nav
+          aria-label="主功能导航"
+          className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/15 bg-slate-950/80 p-1 shadow-2xl backdrop-blur-xl"
+        >
+          {NAV_MODULES.map((m) => {
+            const Icon = m.icon;
+            const active = activeModule === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => {
+                  setActiveModule(m.id);
+                  if (!drawerOpen) setDrawerOpen(true);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                  active
+                    ? 'bg-sky-400 text-slate-950 shadow-sm'
+                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
                 {m.label}
                 {m.id === 'diagnostics' && liveFaults.length > 0 && (
                   <span
-                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${
                       active
                         ? 'bg-slate-950/20 text-slate-950'
-                        : 'bg-rose-500/25 text-rose-200'
+                        : 'bg-rose-500 text-white'
                     }`}
                   >
                     {liveFaults.length}
@@ -178,48 +241,88 @@ export function App() {
             );
           })}
         </nav>
+
+        {/* Right Focus Mode Drawer Toggle Pill */}
+        <button
+          type="button"
+          onClick={() => setDrawerOpen((v) => !v)}
+          aria-expanded={drawerOpen}
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/80 px-3.5 py-2 text-xs font-medium text-slate-100 shadow-2xl backdrop-blur-xl transition hover:border-sky-400/50 hover:bg-slate-900/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+        >
+          {drawerOpen ? (
+            <>
+              <PanelRightClose className="h-3.5 w-3.5 text-sky-300" />
+              收起面板
+            </>
+          ) : (
+            <>
+              <PanelRightOpen className="h-3.5 w-3.5 text-sky-300" />
+              展开面板
+            </>
+          )}
+        </button>
       </header>
 
-      {/* Main Split Workspace (Desktop 12-col: 7 cols 3D + Telemetry, 5 cols Feature Inspector) */}
-      <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 p-3 pb-20 sm:p-4 md:pb-4 lg:grid-cols-12">
-        {/* Left / Center 3D Viewport + Telemetry Strip */}
-        <section
-          aria-label="3D 生物力学视口与实时遥测"
-          className="flex min-h-0 flex-col gap-2.5 lg:col-span-7"
-        >
-          {/* Mobile Battery-Saver Toggle in M5 (Transfer) */}
-          {activeModule === 'transfer' && (
-            <button
-              type="button"
-              onClick={() => setMobileTransferStageOpen((v) => !v)}
-              aria-expanded={mobileTransferStageOpen}
-              className="flex w-full items-center justify-between rounded-xl border border-slate-700/60 bg-[#131d31] px-3 py-2 text-xs font-medium text-sky-300 md:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-            >
-              <span>
-                {mobileTransferStageOpen
-                  ? '收起 3D 视口（雪场省电模式）'
-                  : '展开 3D 视口（当前为雪场省电折叠）'}
-              </span>
-              {mobileTransferStageOpen ? (
-                <ChevronUp className="h-4 w-4" />
-              ) : (
-                <ChevronDown className="h-4 w-4" />
-              )}
-            </button>
-          )}
-
-          <div
-            className={`${
-              collapseStageOnMobile ? 'hidden md:flex' : 'flex'
-            } min-h-0 flex-1 flex-col gap-2.5`}
+      {/* ================================================================
+          MAIN WORKSPACE (Single responsive 3D Canvas + Floating Glass UI)
+      ================================================================ */}
+      <main className="flex flex-col gap-3 p-3 pb-20 sm:p-4 md:pb-6 lg:block lg:p-0">
+        {/* Mobile Battery-Saver Toggle in M5 (Transfer) */}
+        {activeModule === 'transfer' && (
+          <button
+            type="button"
+            onClick={() => setMobileTransferStageOpen((v) => !v)}
+            aria-expanded={mobileTransferStageOpen}
+            className="flex w-full items-center justify-between rounded-xl border border-white/15 bg-slate-900/80 px-3 py-2 text-xs font-medium text-sky-300 backdrop-blur-md lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
-            {/* Camera Preset & Quick Overlay Controls */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div
-                className="flex flex-wrap gap-1"
-                role="group"
-                aria-label="3D 相机视角预设"
-              >
+            <span>
+              {mobileTransferStageOpen
+                ? '收起 3D 视口（雪场省电模式）'
+                : '展开 3D 视口（当前为雪场省电折叠）'}
+            </span>
+            {mobileTransferStageOpen ? (
+              <ChevronUp className="h-4 w-4" />
+            ) : (
+              <ChevronDown className="h-4 w-4" />
+            )}
+          </button>
+        )}
+
+        {/* Single 3D Alpine Ski Resort Viewport:
+            - Mobile/Tablet: Stacked hero container (h-[300px] / sm:h-[360px])
+            - Desktop (>= 1024px): Full-viewport fixed hero canvas (inset-0) */}
+        <section
+          aria-label="3D 单板滑雪雪场视口"
+          className={`${
+            collapseStageOnMobile ? 'hidden lg:block' : 'block'
+          } h-[300px] w-full overflow-hidden rounded-2xl border border-white/15 shadow-xl sm:h-[360px] lg:fixed lg:inset-0 lg:z-0 lg:h-screen lg:w-screen lg:rounded-none lg:border-0`}
+        >
+          <Suspense
+            fallback={
+              <div className="flex h-full w-full items-center justify-center bg-sky-100 text-xs font-medium text-slate-700">
+                正在加载高山雪场 3D 渲染引擎…
+              </div>
+            }
+          >
+            <SnowboardStage
+              params={activeParams}
+              simulation={simulation}
+              errorParams={errorParams}
+              errorSimulation={errorSimulation}
+              showSkeletonOverlay={showSkeletonOverlay}
+              cameraPreset={cameraPreset}
+              compareMode={compareMode}
+              drawerOffsetPx={drawerOpen ? 200 : 0}
+              onCameraPresetChange={setCameraPreset}
+            />
+          </Suspense>
+        </section>
+
+        {/* Mobile / Tablet Camera & View Pills + Telemetry Strip (< 1024px) */}
+        {!collapseStageOnMobile && (
+          <div className="space-y-2.5 lg:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex flex-wrap gap-1" role="group" aria-label="3D 相机视角预设">
                 {CAMERA_OPTIONS.map((c) => {
                   const active = cameraPreset === c.id;
                   return (
@@ -228,10 +331,10 @@ export function App() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setCameraPreset(c.id)}
-                      className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                      className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                         active
                           ? 'border-sky-400/70 bg-sky-500/20 text-sky-200'
-                          : 'border-slate-700/60 bg-[#0f172a] text-slate-300 hover:border-slate-500 hover:text-slate-100'
+                          : 'border-white/10 bg-slate-900/80 text-slate-300'
                       }`}
                     >
                       {c.label}
@@ -240,113 +343,75 @@ export function App() {
                 })}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   aria-pressed={showSkeletonOverlay}
                   onClick={() => setShowSkeletonOverlay(!showSkeletonOverlay)}
-                  className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                     showSkeletonOverlay
-                      ? 'border-yellow-400/50 bg-yellow-500/15 text-yellow-200'
-                      : 'border-slate-700/60 bg-[#0f172a] text-slate-300 hover:border-slate-500'
+                      ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+                      : 'border-white/10 bg-slate-900/80 text-slate-300'
                   }`}
                 >
-                  骨骼/COM：{showSkeletonOverlay ? '开' : '关'}
+                  <Bone className="h-3 w-3" />
+                  X-Ray
                 </button>
                 <button
                   type="button"
                   aria-pressed={compareMode !== 'standard'}
-                  onClick={() =>
-                    setCompareMode(
-                      compareMode === 'standard'
-                        ? 'sideBySide'
-                        : compareMode === 'sideBySide'
-                          ? 'error'
-                          : 'standard',
-                    )
-                  }
-                  className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                  onClick={cycleCompareMode}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                     compareMode !== 'standard'
                       ? 'border-rose-400/70 bg-rose-500/20 text-rose-200'
-                      : 'border-slate-700/60 bg-[#0f172a] text-slate-300 hover:border-slate-500'
+                      : 'border-white/10 bg-slate-900/80 text-slate-300'
                   }`}
                 >
+                  <Columns2 className="h-3 w-3" />
                   {compareMode === 'standard'
-                    ? '对照：标准示范'
+                    ? '并排对照'
                     : compareMode === 'sideBySide'
-                      ? '对照：同屏并排'
-                      : '对照：错误示范'}
+                      ? '并排中'
+                      : '错误帧'}
                 </button>
               </div>
             </div>
 
-            {/* Lazy-loaded 3D Viewport */}
-            <div className="h-[300px] min-h-[260px] flex-1 sm:h-[360px] lg:h-auto">
-              <Suspense
-                fallback={
-                  <div className="flex h-full w-full items-center justify-center rounded-xl border border-slate-700/60 bg-[#0f172a] text-xs text-slate-300">
-                    正在初始化 3D 生物力学渲染引擎…
-                  </div>
-                }
-              >
-                <SnowboardStage
-                  params={activeParams}
-                  simulation={simulation}
-                  errorParams={errorParams}
-                  errorSimulation={errorSimulation}
-                  showSkeletonOverlay={showSkeletonOverlay}
-                  cameraPreset={cameraPreset}
-                  compareMode={compareMode}
-                  onCameraPresetChange={setCameraPreset}
-                />
-              </Suspense>
-            </div>
-
-            {/* Live Biomechanics Telemetry Strip */}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-              <MetricCard
-                label="当前板刃"
-                value={
-                  simulation.activeEdge === 'heel'
-                    ? '后刃（右转）'
-                    : simulation.activeEdge === 'toe'
-                      ? '前刃（左转）'
-                      : '平放雪板'
-                }
-                accent={
-                  simulation.activeEdge === 'heel'
-                    ? 'text-orange-300'
-                    : simulation.activeEdge === 'toe'
-                      ? 'text-emerald-300'
-                      : 'text-sky-300'
-                }
-              />
-              <MetricCard
-                label="前后脚压力（右/左）"
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+              <MobileTelemetryCard label="当前板刃" value={edgeLabel} accent={edgeAccent} />
+              <MobileTelemetryCard
+                label="前后脚 (右/左)"
                 value={`${simulation.frontFootPressurePct}% / ${simulation.rearFootPressurePct}%`}
                 accent="text-sky-300"
               />
-              <MetricCard
-                label="抓地 / 平衡分"
+              <MobileTelemetryCard
+                label="抓地 / 平衡"
                 value={`${simulation.edgeGripScore} / ${simulation.balanceScore}`}
               />
-              <MetricCard
+              <MobileTelemetryCard
                 label="卡刃风险"
                 value={`${simulation.catchEdgeRisk}%`}
                 danger={simulation.catchEdgeRisk >= 60}
               />
-              <MetricCard
+              <MobileTelemetryCard
                 label="预计转弯半径"
                 value={simulation.turnRadiusM ? `${simulation.turnRadiusM} m` : '直滑'}
               />
             </div>
           </div>
-        </section>
+        )}
 
-        {/* Right Scrollable Feature Inspector (5 cols on desktop) */}
+        {/* ================================================================
+            RIGHT-SIDE FLOATING GLASS INSPECTOR DRAWER (Desktop >= 1024px)
+            / SCROLLABLE MODULE CONTENT (Mobile < 1024px)
+        ================================================================ */}
         <aside
           aria-label="模块控制与教学面板"
-          className="alpine-scroll flex min-h-0 flex-col rounded-xl border border-slate-700/60 bg-[#0f172a]/90 p-3.5 sm:p-4 lg:col-span-5 lg:overflow-y-auto"
+          className={`alpine-scroll rounded-2xl border border-white/15 bg-slate-950/80 p-4 shadow-2xl backdrop-blur-xl transition-all duration-200 sm:p-5 lg:fixed lg:right-4 lg:top-[72px] lg:z-20 lg:max-h-[calc(100vh-148px)] lg:w-[400px] lg:overflow-y-auto xl:w-[420px] ${
+            drawerOpen
+              ? 'lg:translate-x-0 lg:opacity-100'
+              : 'lg:pointer-events-none lg:translate-x-8 lg:opacity-0'
+          }`}
         >
           {activeModule === 'curriculum' && (
             <CurriculumPanel transferSummaries={transferSummaries} />
@@ -370,10 +435,113 @@ export function App() {
         </aside>
       </main>
 
-      {/* Mobile Compact Bottom Tab Navigation (< 768px) */}
+      {/* ================================================================
+          DESKTOP BOTTOM FLOATING HUD DOCK (>= 1024px)
+      ================================================================ */}
+      <div className="pointer-events-none fixed bottom-4 left-4 z-20 hidden flex-col items-start gap-2 lg:flex">
+        {/* Camera & View Pill Bar */}
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-full border border-white/15 bg-slate-950/80 p-1 shadow-2xl backdrop-blur-xl">
+          <div className="flex items-center gap-0.5" role="group" aria-label="3D 相机视角预设">
+            {CAMERA_OPTIONS.map((c) => {
+              const active = cameraPreset === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setCameraPreset(c.id)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                    active
+                      ? 'bg-sky-400 text-slate-950'
+                      : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="mx-1 h-4 w-px bg-white/15" />
+
+          <button
+            type="button"
+            aria-pressed={showSkeletonOverlay}
+            onClick={() => setShowSkeletonOverlay(!showSkeletonOverlay)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+              showSkeletonOverlay
+                ? 'bg-amber-400 text-slate-950 shadow-sm'
+                : 'text-slate-200 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Bone className="h-3.5 w-3.5" />
+            骨骼透视 X-Ray
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={compareMode !== 'standard'}
+            onClick={cycleCompareMode}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+              compareMode !== 'standard'
+                ? 'bg-rose-500 text-white shadow-sm'
+                : 'text-slate-200 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Columns2 className="h-3.5 w-3.5" />
+            {compareMode === 'standard'
+              ? '并排对照'
+              : compareMode === 'sideBySide'
+                ? '并排对照中'
+                : '错误示范中'}
+          </button>
+        </div>
+
+        {/* Compact Telemetry Strip Pill */}
+        <div
+          aria-label="实时生物力学遥测条"
+          className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-2xl border border-white/15 bg-slate-950/80 px-4 py-2.5 shadow-2xl backdrop-blur-xl"
+        >
+          <TelemetryItem label="板刃" value={edgeLabel} accent={edgeAccent} />
+          <span className="h-6 w-px bg-white/10" />
+          <TelemetryItem
+            label="前后脚 (右/左)"
+            value={`${simulation.frontFootPressurePct}% / ${simulation.rearFootPressurePct}%`}
+            accent="text-sky-300"
+          />
+          <span className="h-6 w-px bg-white/10" />
+          <TelemetryItem
+            label="抓地 / 平衡"
+            value={`${simulation.edgeGripScore} / ${simulation.balanceScore}`}
+          />
+          <span className="h-6 w-px bg-white/10" />
+          <TelemetryItem
+            label="卡刃风险"
+            value={`${simulation.catchEdgeRisk}%`}
+            danger={simulation.catchEdgeRisk >= 60}
+          />
+          <span className="h-6 w-px bg-white/10" />
+          <TelemetryItem
+            label="转弯半径"
+            value={simulation.turnRadiusM ? `${simulation.turnRadiusM} m` : '直滑'}
+          />
+          <span className="hidden h-6 w-px bg-white/10 xl:inline-block" />
+          <div className="hidden items-center gap-2 text-[11px] tabular-nums text-slate-300 xl:flex">
+            <span>坡度 {activeParams.slopeAngleDeg}°</span>
+            <span className="text-white/20">·</span>
+            <span>
+              刃角 {activeParams.edgeAngleDeg > 0 ? `+${activeParams.edgeAngleDeg}` : activeParams.edgeAngleDeg}°
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* ================================================================
+          MOBILE COMPACT BOTTOM TAB BAR (< 768px)
+      ================================================================ */}
       <nav
         aria-label="移动端模块切换"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-700/70 bg-[#0f172a]/95 px-1 py-1.5 backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-white/10 bg-slate-950/95 px-1 py-1.5 backdrop-blur-xl md:hidden"
       >
         {NAV_MODULES.map((m) => {
           const Icon = m.icon;
@@ -401,7 +569,32 @@ export function App() {
   );
 }
 
-function MetricCard({
+function TelemetryItem({
+  label,
+  value,
+  danger = false,
+  accent,
+}: {
+  label: string;
+  value: string;
+  danger?: boolean;
+  accent?: string;
+}) {
+  return (
+    <div className={danger ? 'rounded-lg bg-rose-500/20 px-2 py-0.5' : ''}>
+      <div className="text-[10px] font-medium text-slate-400">{label}</div>
+      <div
+        className={`text-xs font-semibold tabular-nums ${
+          danger ? 'text-rose-300' : accent ?? 'text-white'
+        }`}
+      >
+        {value}
+      </div>
+    </div>
+  );
+}
+
+function MobileTelemetryCard({
   label,
   value,
   danger = false,
@@ -414,13 +607,13 @@ function MetricCard({
 }) {
   return (
     <div
-      className={`rounded-lg border px-2.5 py-2 ${
+      className={`rounded-xl border px-2.5 py-2 ${
         danger
-          ? 'border-rose-500/70 bg-rose-950/35'
-          : 'border-slate-700/60 bg-[#131d31]'
+          ? 'border-rose-500/60 bg-rose-950/40'
+          : 'border-white/10 bg-slate-900/80'
       }`}
     >
-      <div className="truncate text-[11px] text-slate-300">{label}</div>
+      <div className="truncate text-[10px] text-slate-400">{label}</div>
       <div
         className={`mt-0.5 text-xs font-semibold tabular-nums ${
           danger ? 'text-rose-300' : accent ?? 'text-slate-100'

@@ -24,30 +24,11 @@ function createContouredDeckGeometry(): THREE.ExtrudeGeometry {
   const waistHalfW = 0.118; // 23.6cm subtle sidecut waist
 
   const shape = new THREE.Shape();
-  // Start at tail-toe corner (-noseTipX, -tipHalfW)
   shape.moveTo(-noseTipX, -tipHalfW);
-  // Toe edge sidecut curve toward nose
   shape.quadraticCurveTo(0, -waistHalfW, noseTipX, -tipHalfW);
-  // Rounded nose (+X)
-  shape.bezierCurveTo(
-    halfLen,
-    -tipHalfW,
-    halfLen,
-    tipHalfW,
-    noseTipX,
-    tipHalfW,
-  );
-  // Heel edge sidecut curve back toward tail
+  shape.bezierCurveTo(halfLen, -tipHalfW, halfLen, tipHalfW, noseTipX, tipHalfW);
   shape.quadraticCurveTo(0, waistHalfW, -noseTipX, tipHalfW);
-  // Rounded tail (-X)
-  shape.bezierCurveTo(
-    -halfLen,
-    tipHalfW,
-    -halfLen,
-    -tipHalfW,
-    -noseTipX,
-    -tipHalfW,
-  );
+  shape.bezierCurveTo(-halfLen, tipHalfW, -halfLen, -tipHalfW, -noseTipX, -tipHalfW);
 
   const geom = new THREE.ExtrudeGeometry(shape, {
     depth: 0.022,
@@ -58,7 +39,6 @@ function createContouredDeckGeometry(): THREE.ExtrudeGeometry {
     curveSegments: 20,
   });
 
-  // ExtrudeGeometry extrudes in +Z from XY plane; rotate so XY -> XZ and depth -> +Y
   geom.rotateX(Math.PI / 2);
   geom.translate(0, 0.024, 0);
   geom.computeVertexNormals();
@@ -81,15 +61,17 @@ function EdgeStrip({
   ghostMode: boolean;
 }) {
   return (
-    <mesh position={[0, 0.015, zSign * 0.128]}>
-      <boxGeometry args={[1.22, 0.014, 0.012]} />
+    <mesh position={[0, 0.014, zSign * 0.129]}>
+      <boxGeometry args={[1.24, 0.015, 0.014]} />
       <meshStandardMaterial
-        color={ghostMode ? '#f43f5e' : active ? color : '#475569'}
-        emissive={ghostMode ? '#e11d48' : active ? emissive : '#000000'}
-        emissiveIntensity={ghostMode ? 0.25 : active ? 0.95 : 0}
+        color={ghostMode ? '#e11d48' : active ? color : '#cbd5e1'}
+        emissive={ghostMode ? '#be123c' : active ? emissive : '#000000'}
+        emissiveIntensity={ghostMode ? 0.25 : active ? 0.85 : 0}
+        metalness={ghostMode ? 0.1 : active ? 0.25 : 0.82}
+        roughness={active ? 0.25 : 0.2}
         transparent={ghostMode}
-        opacity={ghostMode ? 0.45 : 1}
-        roughness={0.3}
+        opacity={ghostMode ? 0.44 : 1}
+        depthWrite={!ghostMode}
       />
     </mesh>
   );
@@ -114,44 +96,66 @@ function BindingAssembly({
     <group position={[xPos, 0.036, 0]} rotation={[twistRollRad, degToRad(stanceAngleDeg), 0]}>
       {/* Baseplate */}
       <mesh castShadow={!ghostMode}>
-        <boxGeometry args={[0.135, 0.026, 0.24]} />
+        <boxGeometry args={[0.138, 0.024, 0.245]} />
         <meshStandardMaterial
-          color={ghostMode ? '#f43f5e' : '#0f172a'}
-          roughness={0.4}
-          metalness={0.3}
+          color={ghostMode ? '#e11d48' : '#0f172a'}
+          roughness={0.42}
+          metalness={0.28}
           transparent={ghostMode}
           opacity={ghostMode ? 0.42 : 1}
+          depthWrite={!ghostMode}
         />
       </mesh>
       {/* Heelcup & Highback (+Z heel side) */}
-      <mesh position={[0, 0.09, 0.108]} rotation={[-0.18, 0, 0]} castShadow={!ghostMode}>
-        <boxGeometry args={[0.12, 0.16, 0.018]} />
+      <mesh position={[0, 0.095, 0.112]} rotation={[-0.18, 0, 0]} castShadow={!ghostMode}>
+        <boxGeometry args={[0.122, 0.165, 0.018]} />
         <meshStandardMaterial
-          color={ghostMode ? '#fb7185' : accentColor}
+          color={ghostMode ? '#fb7185' : '#1e293b'}
           roughness={0.35}
-          metalness={0.2}
+          metalness={0.22}
           transparent={ghostMode}
           opacity={ghostMode ? 0.42 : 1}
+          depthWrite={!ghostMode}
         />
       </mesh>
+      {/* Highback top accent trim */}
+      {!ghostMode && (
+        <mesh position={[0, 0.165, 0.125]} rotation={[-0.18, 0, 0]}>
+          <boxGeometry args={[0.116, 0.02, 0.02]} />
+          <meshStandardMaterial color={accentColor} roughness={0.3} />
+        </mesh>
+      )}
       {/* Ankle strap arch */}
-      <mesh position={[0, 0.055, 0.01]}>
-        <boxGeometry args={[0.14, 0.024, 0.045]} />
+      <mesh position={[0, 0.06, 0.015]}>
+        <boxGeometry args={[0.145, 0.026, 0.048]} />
         <meshStandardMaterial
-          color={ghostMode ? '#f43f5e' : '#334155'}
+          color={ghostMode ? '#e11d48' : '#334155'}
+          roughness={0.5}
           transparent={ghostMode}
           opacity={ghostMode ? 0.4 : 1}
+          depthWrite={!ghostMode}
         />
       </mesh>
-      {/* Pressure pad glow */}
+      {/* Toe cap strap */}
+      <mesh position={[0, 0.04, -0.092]}>
+        <boxGeometry args={[0.132, 0.02, 0.032]} />
+        <meshStandardMaterial
+          color={ghostMode ? '#e11d48' : '#1e293b'}
+          roughness={0.5}
+          transparent={ghostMode}
+          opacity={ghostMode ? 0.4 : 1}
+          depthWrite={!ghostMode}
+        />
+      </mesh>
+      {/* Subtle underfoot pressure ring */}
       {!ghostMode && (
-        <mesh position={[0, -0.01, 0]}>
-          <cylinderGeometry args={[0.088, 0.088, 0.006, 20]} />
+        <mesh position={[0, -0.008, 0]}>
+          <cylinderGeometry args={[0.088, 0.088, 0.005, 20]} />
           <meshStandardMaterial
             color={accentColor}
             emissive={accentColor}
-            emissiveIntensity={0.25 + pressureIntensity * 1.1}
-            roughness={0.25}
+            emissiveIntensity={0.18 + pressureIntensity * 0.75}
+            roughness={0.28}
           />
         </mesh>
       )}
@@ -160,7 +164,7 @@ function BindingAssembly({
 }
 
 /**
- * Procedural Goofy snowboard geometry in Board-Local Frame:
+ * Procedural Goofy alpine freeride snowboard geometry in Board-Local Frame:
  * +X = Nose (Right / Front foot), -X = Tail (Left / Rear foot)
  * +Z = Heel edge, -Z = Toe edge
  */
@@ -177,75 +181,93 @@ export function SnowboardMesh({
 
   return (
     <group name={ghostMode ? 'goofy-snowboard-ghost' : 'goofy-snowboard'}>
-      {/* Contoured main board deck */}
+      {/* Contoured main board deck — matte carbon-navy freeride base */}
       <mesh geometry={SHARED_DECK_GEOMETRY} castShadow={!ghostMode} receiveShadow={!ghostMode}>
         <meshStandardMaterial
-          color={ghostMode ? '#9f1239' : '#131d31'}
-          roughness={0.32}
-          metalness={0.28}
+          color={ghostMode ? '#be123c' : '#111827'}
+          roughness={0.34}
+          metalness={0.26}
           transparent={ghostMode}
-          opacity={ghostMode ? 0.4 : 1}
+          opacity={ghostMode ? 0.42 : 1}
+          depthWrite={!ghostMode}
         />
       </mesh>
 
-      {/* Centerline telemetry spine graphic */}
+      {/* Alpine freeride topsheet stripes: subtle cedar wood + alpine teal */}
       {!ghostMode && (
-        <mesh position={[0, 0.029, 0]}>
-          <boxGeometry args={[1.18, 0.003, 0.014]} />
-          <meshStandardMaterial color="#334155" emissive="#1e293b" emissiveIntensity={0.4} />
-        </mesh>
+        <>
+          <mesh position={[0, 0.029, -0.026]}>
+            <boxGeometry args={[1.18, 0.003, 0.022]} />
+            <meshStandardMaterial color="#b45309" roughness={0.55} />
+          </mesh>
+          <mesh position={[0, 0.029, 0.026]}>
+            <boxGeometry args={[1.18, 0.003, 0.018]} />
+            <meshStandardMaterial color="#0d9488" roughness={0.45} />
+          </mesh>
+          <mesh position={[0, 0.0292, 0]}>
+            <boxGeometry args={[1.22, 0.003, 0.01]} />
+            <meshStandardMaterial color="#e2e8f0" roughness={0.35} />
+          </mesh>
+        </>
       )}
 
-      {/* Goofy Nose (+X) graphic strip + directional lead chevron */}
-      <group position={[0.58, 0.03, 0]} rotation={[halfTwistRad, 0, 0]}>
+      {/* Goofy Nose (+X) Glacier-White graphic band + directional chevron */}
+      <group position={[0.56, 0.03, 0]} rotation={[halfTwistRad, 0, 0]}>
         <mesh>
-          <boxGeometry args={[0.1, 0.005, 0.19]} />
+          <boxGeometry args={[0.11, 0.005, 0.2]} />
           <meshStandardMaterial
-            color={ghostMode ? '#f43f5e' : '#38bdf8'}
-            emissive={ghostMode ? '#e11d48' : '#0284c7'}
-            emissiveIntensity={ghostMode ? 0.3 : 0.65}
+            color={ghostMode ? '#e11d48' : '#f8fafc'}
+            roughness={0.28}
             transparent={ghostMode}
-            opacity={ghostMode ? 0.45 : 1}
+            opacity={ghostMode ? 0.44 : 1}
+            depthWrite={!ghostMode}
           />
         </mesh>
+        {/* Crisp Glacier-Sky accent bar */}
+        {!ghostMode && (
+          <mesh position={[-0.068, 0.0005, 0]}>
+            <boxGeometry args={[0.022, 0.005, 0.21]} />
+            <meshStandardMaterial color="#0284c7" roughness={0.3} />
+          </mesh>
+        )}
         {/* Lead Chevron pointing +X */}
-        <mesh position={[0.09, 0.002, 0]} rotation={[0, 0, -Math.PI / 2]}>
-          <coneGeometry args={[0.045, 0.08, 3]} />
+        <mesh position={[0.1, 0.002, 0]} rotation={[0, 0, -Math.PI / 2]}>
+          <coneGeometry args={[0.048, 0.085, 3]} />
           <meshStandardMaterial
-            color={ghostMode ? '#fda4af' : '#7dd3fc'}
-            emissive={ghostMode ? '#e11d48' : '#38bdf8'}
-            emissiveIntensity={0.65}
+            color={ghostMode ? '#fda4af' : '#f8fafc'}
+            roughness={0.25}
             transparent={ghostMode}
             opacity={ghostMode ? 0.45 : 1}
+            depthWrite={!ghostMode}
           />
         </mesh>
       </group>
 
-      {/* Tail (-X) subtle balance bar showing opposite twist */}
-      <mesh position={[-0.58, 0.03, 0]} rotation={[-halfTwistRad, 0, 0]}>
-        <boxGeometry args={[0.08, 0.005, 0.16]} />
+      {/* Tail (-X) subtle slate/orange balance bar showing opposite twist */}
+      <mesh position={[-0.57, 0.03, 0]} rotation={[-halfTwistRad, 0, 0]}>
+        <boxGeometry args={[0.08, 0.005, 0.165]} />
         <meshStandardMaterial
-          color={ghostMode ? '#f43f5e' : '#818cf8'}
-          emissive={ghostMode ? '#e11d48' : '#4f46e5'}
-          emissiveIntensity={ghostMode ? 0.2 : 0.45}
+          color={ghostMode ? '#e11d48' : '#475569'}
+          roughness={0.38}
           transparent={ghostMode}
-          opacity={ghostMode ? 0.4 : 1}
+          opacity={ghostMode ? 0.42 : 1}
+          depthWrite={!ghostMode}
         />
       </mesh>
 
-      {/* Heel edge (+Z, Signal Orange) & Toe edge (-Z, Emerald) */}
+      {/* Metallic steel edges with vivid Emerald (-Z Toe) / Orange (+Z Heel) active indicators */}
       <EdgeStrip
         zSign={1}
         active={activeEdge === 'heel'}
-        color="#f97316"
-        emissive="#ea580c"
+        color="#ea580c"
+        emissive="#c2410c"
         ghostMode={ghostMode}
       />
       <EdgeStrip
         zSign={-1}
         active={activeEdge === 'toe'}
-        color="#10b981"
-        emissive="#059669"
+        color="#059669"
+        emissive="#047857"
         ghostMode={ghostMode}
       />
 
@@ -264,7 +286,7 @@ export function SnowboardMesh({
         xPos={-0.26}
         stanceAngleDeg={-9}
         twistRollRad={-halfTwistRad}
-        accentColor="#818cf8"
+        accentColor="#ea580c"
         pressureIntensity={rearIntensity}
         ghostMode={ghostMode}
       />

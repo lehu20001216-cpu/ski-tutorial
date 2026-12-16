@@ -104,7 +104,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectedSkillId: initialSkill.id,
   params: { ...DEFAULT_GOOFY_NEUTRAL_PARAMS, ...initialSkill.referenceParams },
   compareMode: 'standard',
-  showSkeletonOverlay: true,
+  showSkeletonOverlay: false,
   cameraPreset: 'threeQuarter',
   timelineT: 0,
   isPlaying: false,

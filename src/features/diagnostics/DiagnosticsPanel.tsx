@@ -85,7 +85,7 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
         </div>
 
         <div
-          className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-700/60 bg-[#0f172a] p-1"
+          className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-slate-950/60 p-1"
           role="group"
           aria-label="诊断模式切换"
         >
@@ -136,7 +136,7 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
                     key={f.id}
                     type="button"
                     onClick={() => reproduceFaultIn3D(f)}
-                    className="rounded-md border border-slate-700 bg-[#131d31] px-2.5 py-1 text-[11px] text-slate-200 transition hover:border-rose-400/60 hover:text-rose-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                    className="rounded-md border border-slate-700 bg-slate-900/75 px-2.5 py-1 text-[11px] text-slate-200 transition hover:border-rose-400/60 hover:text-rose-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                   >
                     复现：{f.titleZh}
                   </button>
@@ -160,7 +160,7 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
       {/* Mode B: On-Snow Symptom Reverse Lookup Wizard */}
       {tab === 'symptom' && (
         <div className="space-y-3.5">
-          <div className="rounded-xl border border-slate-700/60 bg-[#0f172a] p-3">
+          <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3">
             <div className="mb-2 flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-200">
                 勾选你在雪场上遇到的真实困扰（可多选）
@@ -187,7 +187,7 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
                     className={`rounded-lg border p-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                       checked
                         ? 'border-sky-400 bg-sky-500/15'
-                        : 'border-slate-700/60 bg-[#131d31] hover:border-slate-500'
+                        : 'border-white/10 bg-slate-900/75 hover:border-slate-500'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-100">
@@ -212,7 +212,7 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
           </div>
 
           {selectedSymptoms.length === 0 ? (
-            <div className="rounded-xl border border-slate-700/60 bg-[#131d31] p-4 text-center text-xs text-slate-300">
+            <div className="rounded-xl border border-white/10 bg-slate-900/75 p-4 text-center text-xs text-slate-300">
               勾选 1–2 个雪场症状后，系统将自动定位 Top 2 生物力学根因并支持一键 3D 复现。
             </div>
           ) : (
@@ -261,7 +261,7 @@ function FaultCard({
   const sev = SEVERITY_BADGE[fault.severity];
 
   return (
-    <div className="space-y-2 rounded-xl border border-rose-500/40 bg-[#131d31] p-3.5 text-xs">
+    <div className="space-y-2 rounded-xl border border-rose-500/40 bg-slate-900/75 p-3.5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${sev.className}`}>
@@ -277,7 +277,7 @@ function FaultCard({
           className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
             pinned
               ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-              : 'border-slate-600 bg-[#0f172a] text-slate-200 hover:border-sky-400'
+              : 'border-slate-600 bg-slate-950/60 text-slate-200 hover:border-sky-400'
           }`}
         >
           {pinned ? (
@@ -295,7 +295,7 @@ function FaultCard({
       </div>
 
       {/* Distinct KP & KR Badges */}
-      <div className="space-y-1.5 rounded-lg border border-slate-700/60 bg-[#0f172a] p-2.5">
+      <div className="space-y-1.5 rounded-lg border border-white/10 bg-slate-950/60 p-2.5">
         <p className="text-slate-200">
           <span className="mr-1.5 inline-block rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
             KP 动作表现

@@ -221,7 +221,7 @@ export function TransferPanel({
   return (
     <div className="space-y-4">
       {/* 1. Auto-Generated Next On-Snow Mission Card */}
-      <section className="rounded-xl border border-sky-500/40 bg-[#131d31] p-3.5">
+      <section className="rounded-xl border border-sky-500/40 bg-slate-900/75 p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="flex items-center gap-1.5 text-sm font-semibold text-slate-100">
@@ -255,7 +255,7 @@ export function TransferPanel({
           {mission.items.map((item) => (
             <div
               key={item.slot}
-              className="rounded-lg border border-slate-700/60 bg-[#0f172a] p-2.5 text-xs"
+              className="rounded-lg border border-white/10 bg-slate-950/60 p-2.5 text-xs"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-sky-300">
@@ -289,7 +289,7 @@ export function TransferPanel({
       </section>
 
       {/* 2. Personal Skill Profile Overview */}
-      <section className="space-y-3 rounded-xl border border-slate-700/60 bg-[#0f172a] p-3.5">
+      <section className="space-y-3 rounded-xl border border-white/10 bg-slate-950/60 p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-1">
           <h3 className="text-xs font-semibold text-slate-100">
             个人技能迁移档案总览
@@ -321,7 +321,7 @@ export function TransferPanel({
 
         {/* Top 3 Faults & Retention Warnings */}
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <div className="rounded-lg border border-slate-700/50 bg-[#131d31] p-2.5 text-[11px]">
+          <div className="rounded-lg border border-white/10 bg-slate-900/75 p-2.5 text-[11px]">
             <div className="font-semibold text-slate-200">高频失误 Top 3</div>
             {profileStats.topFaults.length === 0 ? (
               <div className="mt-1 text-slate-400">尚无失误记录</div>
@@ -337,7 +337,7 @@ export function TransferPanel({
             )}
           </div>
 
-          <div className="rounded-lg border border-slate-700/50 bg-[#131d31] p-2.5 text-[11px]">
+          <div className="rounded-lg border border-white/10 bg-slate-900/75 p-2.5 text-[11px]">
             <div className="flex items-center gap-1 font-semibold text-slate-200">
               <ShieldAlert className="h-3.5 w-3.5 text-amber-300" />
               保持率衰减提醒
@@ -361,7 +361,7 @@ export function TransferPanel({
       </section>
 
       {/* 3. Enhanced On-Snow Debrief Form */}
-      <section className="space-y-3 rounded-xl border border-slate-700/60 bg-[#131d31] p-3.5 text-xs">
+      <section className="space-y-3 rounded-xl border border-white/10 bg-slate-900/75 p-3.5 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-semibold text-slate-100">
@@ -380,7 +380,7 @@ export function TransferPanel({
               type="date"
               value={logDate}
               onChange={(e) => setLogDate(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0f172a] px-2 py-1.5 text-xs tabular-nums text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1.5 text-xs tabular-nums text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             />
           </label>
           <label className="block">
@@ -388,7 +388,7 @@ export function TransferPanel({
             <select
               value={logSlope}
               onChange={(e) => setLogSlope(e.target.value as SlopeType)}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0f172a] px-2 py-1.5 text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1.5 text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             >
               {(Object.keys(SLOPE_LABELS) as SlopeType[]).map((k) => (
                 <option key={k} value={k}>
@@ -402,7 +402,7 @@ export function TransferPanel({
             <select
               value={logSnow}
               onChange={(e) => setLogSnow(e.target.value as SnowCondition)}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0f172a] px-2 py-1.5 text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1.5 text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             >
               {(Object.keys(SNOW_LABELS) as SnowCondition[]).map((k) => (
                 <option key={k} value={k}>
@@ -440,7 +440,7 @@ export function TransferPanel({
               max={30}
               value={logCatchCount}
               onChange={(e) => setLogCatchCount(Math.max(0, Number(e.target.value)))}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0f172a] px-2.5 py-1.5 text-xs tabular-nums text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-xs tabular-nums text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             />
           </label>
         </div>
@@ -462,7 +462,7 @@ export function TransferPanel({
                   className={`rounded-md border px-2 py-1 text-[11px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                     active
                       ? 'border-rose-400 bg-rose-500/20 text-rose-200'
-                      : 'border-slate-700 bg-[#0f172a] text-slate-300 hover:border-slate-500'
+                      : 'border-slate-700 bg-slate-950/60 text-slate-300 hover:border-slate-500'
                   }`}
                 >
                   {f.titleZh}
@@ -479,7 +479,7 @@ export function TransferPanel({
             value={logNotes}
             onChange={(e) => setLogNotes(e.target.value)}
             placeholder="例如：右脚先放平时入弯更顺，前刃切后刃还略紧张"
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0f172a] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           />
         </label>
 
@@ -506,7 +506,7 @@ export function TransferPanel({
       </section>
 
       {/* 4. Schema-Validated JSON Export / Import */}
-      <section className="space-y-2 rounded-xl border border-slate-700/60 bg-[#0f172a] p-3 text-xs">
+      <section className="space-y-2 rounded-xl border border-white/10 bg-slate-950/60 p-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-semibold text-slate-200">
             本地档案备份与迁移（Schema 校验）
@@ -515,7 +515,7 @@ export function TransferPanel({
             <button
               type="button"
               onClick={handleExportJson}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-600 bg-[#131d31] px-2.5 py-1 text-[11px] text-slate-200 hover:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-600 bg-slate-900/75 px-2.5 py-1 text-[11px] text-slate-200 hover:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             >
               <Download className="h-3.5 w-3.5" />
               导出 JSON
@@ -523,7 +523,7 @@ export function TransferPanel({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-600 bg-[#131d31] px-2.5 py-1 text-[11px] text-slate-200 hover:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-600 bg-slate-900/75 px-2.5 py-1 text-[11px] text-slate-200 hover:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             >
               <Upload className="h-3.5 w-3.5" />
               导入 JSON
@@ -558,14 +558,14 @@ export function TransferPanel({
           「{skill.titleZh}」历史雪场记录（{skillLogs.length} 条）
         </div>
         {skillLogs.length === 0 ? (
-          <div className="rounded-lg border border-slate-800 bg-[#0f172a] p-3 text-xs text-slate-400">
+          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
             尚无此技能的真实雪场实操记录。
           </div>
         ) : (
           skillLogs.map((l) => (
             <div
               key={l.id}
-              className="rounded-lg border border-slate-700/60 bg-[#0f172a] p-2.5 text-xs text-slate-200"
+              className="rounded-lg border border-white/10 bg-slate-950/60 p-2.5 text-xs text-slate-200"
             >
               <div className="flex flex-wrap justify-between gap-1 text-[11px] tabular-nums text-slate-400">
                 <span>
