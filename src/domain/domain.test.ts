@@ -20,6 +20,7 @@ import {
 } from './faultCatalog';
 import {
   buildPocketFieldAid,
+  buildPocketFieldCard,
   formatPocketFieldAidAsText,
 } from './transferEvaluation';
 import type { SkillBookmarkStatus } from './types';
@@ -311,7 +312,8 @@ describe('CASI 8-Fault Catalog & Symptom Reverse Lookup', () => {
 describe('Just-in-Time Pocket Field Aid (雪场随身口袋卡)', () => {
   it('builds a complete pocket field-aid card for every skill in the 12-node curriculum', () => {
     for (const skill of CASI_GOOFY_SKILL_TREE) {
-      const card = buildPocketFieldAid(skill.id);
+      const card = buildPocketFieldCard(skill, FAULT_CATALOG);
+      expect(card).toEqual(buildPocketFieldAid(skill.id));
       expect(card.skillId).toBe(skill.id);
       expect(card.mantraZh).toBe(skill.externalFocusCue);
       expect(card.actionableCues).toHaveLength(3);

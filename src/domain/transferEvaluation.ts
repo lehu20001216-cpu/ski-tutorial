@@ -1,6 +1,11 @@
 import { getSkillById } from './casiGoofyCurriculum';
-import { FAULT_CATALOG, getFaultById } from './faultCatalog';
-import type { PocketFieldAid, SkillKeyframe } from './types';
+import { FAULT_CATALOG } from './faultCatalog';
+import type {
+  FaultDefinition,
+  PocketFieldAid,
+  SkillKeyframe,
+  SkillNode,
+} from './types';
 
 function pickThreeKeyframes(keyframes: SkillKeyframe[]): [SkillKeyframe, SkillKeyframe, SkillKeyframe] {
   if (keyframes.length >= 3) {
@@ -13,11 +18,13 @@ function pickThreeKeyframes(keyframes: SkillKeyframe[]): [SkillKeyframe, SkillKe
 }
 
 /**
- * Builds a concise, glanceable Just-in-Time Field Aid (雪场随身口袋卡)
- * for any CASI QuickRide Goofy skill, strictly derived from pure domain data.
+ * Pure helper that builds a concise, glanceable Just-in-Time Field Aid (雪场随身口袋卡)
+ * from a SkillNode and fault catalog, with zero React/Three/DOM dependencies.
  */
-export function buildPocketFieldAid(skillId: string): PocketFieldAid {
-  const skill = getSkillById(skillId);
+export function buildPocketFieldCard(
+  skill: SkillNode,
+  faults: FaultDefinition[] = FAULT_CATALOG,
+): PocketFieldAid {
   const [kfStart, kfMid, kfEnd] = pickThreeKeyframes(skill.keyframes);
 
   const actionableCues: [string, string, string] = [
@@ -28,7 +35,9 @@ export function buildPocketFieldAid(skillId: string): PocketFieldAid {
 
   const primaryFaultId = skill.relatedFaultIds[0];
   const primaryFault =
-    (primaryFaultId ? getFaultById(primaryFaultId) : undefined) ?? FAULT_CATALOG[0];
+    (primaryFaultId ? faults.find((f) => f.id === primaryFaultId) : undefined) ??
+    faults[0] ??
+    FAULT_CATALOG[0];
 
   return {
     skillId: skill.id,
@@ -49,6 +58,13 @@ export function buildPocketFieldAid(skillId: string): PocketFieldAid {
     },
     krGoalZh: skill.krGoal,
   };
+}
+
+/**
+ * Convenience wrapper to build a Pocket Field Aid card by skill ID.
+ */
+export function buildPocketFieldAid(skillId: string): PocketFieldAid {
+  return buildPocketFieldCard(getSkillById(skillId), FAULT_CATALOG);
 }
 
 /**

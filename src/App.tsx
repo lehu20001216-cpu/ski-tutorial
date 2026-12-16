@@ -40,7 +40,7 @@ const NAV_MODULES: {
   { id: 'lesson3d', label: '2. 3D示教', shortLabel: '3D示教', icon: Eye },
   { id: 'biomechLab', label: '3. 实验室', shortLabel: '实验室', icon: Sliders },
   { id: 'diagnostics', label: '4. 诊断', shortLabel: '诊断', icon: AlertTriangle },
-  { id: 'transfer', label: '5. 口袋卡', shortLabel: '口袋卡', icon: Mountain },
+  { id: 'transfer', label: '5. 雪场口袋卡', shortLabel: '口袋卡', icon: Mountain },
 ];
 
 const CAMERA_OPTIONS: { id: CameraPreset; label: string }[] = [
