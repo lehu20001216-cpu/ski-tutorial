@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bone,
@@ -55,7 +55,9 @@ export function App() {
   const activeModule = useAppStore((s) => s.activeModule);
   const selectedSkillId = useAppStore((s) => s.selectedSkillId);
   const params = useAppStore((s) => s.params);
+  const previewErrorParams = useAppStore((s) => s.previewErrorParams);
   const compareMode = useAppStore((s) => s.compareMode);
+  const isPlaying = useAppStore((s) => s.isPlaying);
   const showSkeletonOverlay = useAppStore((s) => s.showSkeletonOverlay);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
   const logs = useAppStore((s) => s.logs);
@@ -75,10 +77,10 @@ export function App() {
 
   const activeParams = useMemo(() => {
     if (compareMode === 'error') {
-      return skill.commonErrorParams;
+      return previewErrorParams ?? computeSynchronizedErrorParams(skill.id, params);
     }
     return params;
-  }, [compareMode, params, skill]);
+  }, [compareMode, params, previewErrorParams, skill.id]);
 
   const simulation = useMemo(
     () => evaluateBiomechanics(activeParams),
@@ -87,8 +89,8 @@ export function App() {
 
   const errorParams = useMemo(() => {
     if (compareMode !== 'sideBySide') return undefined;
-    return computeSynchronizedErrorParams(skill.id, params);
-  }, [compareMode, skill.id, params]);
+    return previewErrorParams ?? computeSynchronizedErrorParams(skill.id, params);
+  }, [compareMode, skill.id, params, previewErrorParams]);
 
   const errorSimulation = useMemo(
     () => (errorParams ? evaluateBiomechanics(errorParams) : undefined),
@@ -123,13 +125,19 @@ export function App() {
         ? 'text-emerald-400'
         : 'text-sky-300';
 
+  const lastAnnouncementRef = useRef('');
   const liveAnnouncement = useMemo(() => {
+    if (isPlaying) {
+      return lastAnnouncementRef.current;
+    }
     const faultText =
       liveFaults.length > 0
         ? `检测到 ${liveFaults.length} 项动作预警：${liveFaults.map((f) => f.titleZh).join('、')}`
         : '姿态稳定无高危错误';
-    return `${edgeLabel}，前脚压力 ${simulation.frontFootPressurePct}%，卡刃风险 ${simulation.catchEdgeRisk}%。${faultText}`;
-  }, [edgeLabel, simulation, liveFaults]);
+    const next = `${edgeLabel}，前脚压力 ${simulation.frontFootPressurePct}%，卡刃风险 ${simulation.catchEdgeRisk}%。${faultText}`;
+    lastAnnouncementRef.current = next;
+    return next;
+  }, [isPlaying, edgeLabel, simulation, liveFaults]);
 
   const cycleCompareMode = () => {
     setCompareMode(
@@ -190,11 +198,11 @@ export function App() {
       ================================================================ */}
       <header className="pointer-events-none fixed inset-x-4 top-4 z-20 hidden items-center justify-between gap-3 lg:flex">
         {/* Left Brand Pill */}
-        <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-white/15 bg-slate-950/80 px-3.5 py-2 shadow-2xl backdrop-blur-xl">
+        <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-white/15 bg-slate-950/85 px-3.5 py-2 shadow-2xl backdrop-blur-xl">
           <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]" />
-          <span className="text-xs font-semibold tracking-tight text-white">
+          <h1 className="text-xs font-semibold tracking-tight text-white">
             Alpine Studio · Goofy
-          </span>
+          </h1>
           <span className="h-3 w-px bg-white/15" />
           <span className="text-[11px] font-medium text-sky-300">
             右脚在前 (+X)
@@ -247,7 +255,8 @@ export function App() {
           type="button"
           onClick={() => setDrawerOpen((v) => !v)}
           aria-expanded={drawerOpen}
-          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/80 px-3.5 py-2 text-xs font-medium text-slate-100 shadow-2xl backdrop-blur-xl transition hover:border-sky-400/50 hover:bg-slate-900/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+          aria-controls="inspector-drawer"
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/85 px-3.5 py-2 text-xs font-medium text-slate-100 shadow-2xl backdrop-blur-xl transition hover:border-sky-400/50 hover:bg-slate-900/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
         >
           {drawerOpen ? (
             <>
@@ -406,8 +415,11 @@ export function App() {
             / SCROLLABLE MODULE CONTENT (Mobile < 1024px)
         ================================================================ */}
         <aside
+          id="inspector-drawer"
           aria-label="模块控制与教学面板"
-          className={`alpine-scroll rounded-2xl border border-white/15 bg-slate-950/80 p-4 shadow-2xl backdrop-blur-xl transition-all duration-200 sm:p-5 lg:fixed lg:right-4 lg:top-[72px] lg:z-20 lg:max-h-[calc(100vh-148px)] lg:w-[400px] lg:overflow-y-auto xl:w-[420px] ${
+          aria-hidden={!drawerOpen}
+          inert={!drawerOpen}
+          className={`alpine-scroll rounded-2xl border border-white/15 bg-slate-950/90 p-4 shadow-2xl backdrop-blur-xl transition-all duration-200 sm:p-5 lg:fixed lg:right-4 lg:top-[72px] lg:z-20 lg:max-h-[calc(100vh-148px)] lg:w-[400px] lg:overflow-y-auto xl:w-[420px] ${
             drawerOpen
               ? 'lg:translate-x-0 lg:opacity-100'
               : 'lg:pointer-events-none lg:translate-x-8 lg:opacity-0'

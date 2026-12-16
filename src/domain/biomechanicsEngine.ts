@@ -28,6 +28,7 @@ const STANCE_HALF_WIDTH_M = 0.26; // 52 cm stance width
 const LATERAL_ECCENTRICITY_SPAN_M = 0.24;
 
 function clamp(v: number, min: number, max: number): number {
+  if (!Number.isFinite(v)) return min;
   return Math.max(min, Math.min(max, v));
 }
 
@@ -45,8 +46,10 @@ function smoothstep(u: number): number {
 }
 
 function roundTo(v: number, decimals: number): number {
+  if (!Number.isFinite(v)) return 0;
   const factor = 10 ** decimals;
-  return Math.round(v * factor) / factor;
+  const rounded = Math.round(v * factor) / factor;
+  return Object.is(rounded, -0) ? 0 : rounded;
 }
 
 /**
@@ -147,7 +150,7 @@ export function evaluateBiomechanics(
   const edgeDeg = clamp(params.edgeAngleDeg, -60, 60);
   const twistDeg = clamp(params.torsionalTwistDeg, -15, 15);
   const counterRotDeg = clamp(params.upperBodyCounterRotationDeg, -45, 45);
-  const headingDeg = clamp(params.boardHeadingDeg, -90, 90);
+  const headingDeg = clamp(params.boardHeadingDeg, -120, 120);
   const speed = clamp(params.speedMps, 0, 12);
 
   // 1. Active edge classification
@@ -212,9 +215,15 @@ export function evaluateBiomechanics(
   const counterRotPenalty = Math.abs(counterRotDeg) * 0.9;
   const hipHingePenalty = hipHinge > 0.35 ? (hipHinge - 0.35) * 65 : 0;
   const stiffLegPenalty = knee < 0.2 ? (0.2 - knee) * 80 : 0;
+  const overSquatPenalty = knee > 0.72 ? (knee - 0.72) * 140 : 0;
   const balanceScore = Math.round(
     clamp(
-      100 - lateralMismatch * 48 - counterRotPenalty - hipHingePenalty - stiffLegPenalty,
+      100 -
+        lateralMismatch * 48 -
+        counterRotPenalty -
+        hipHingePenalty -
+        stiffLegPenalty -
+        overSquatPenalty,
       0,
       100,
     ),
@@ -300,7 +309,7 @@ function computeGoofySkeletonPose(input: {
   // Knee height and forward/toe-side bend
   const crouchDrop = kneeFlexion * 0.24;
   const kneeY = 0.52 - crouchDrop * 0.55;
-  const kneeZBase = -0.05 - kneeFlexion * 0.14 + comLateral * 0.12;
+  const kneeZBase = Math.min(-0.01, -0.05 - kneeFlexion * 0.14 + comLateral * 0.12);
   const twistOffsetZ = (torsionalTwistDeg / 15) * 0.04;
 
   const rightKnee = {

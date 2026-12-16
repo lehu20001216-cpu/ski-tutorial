@@ -169,56 +169,7 @@ export function generateOnSnowMission(
   pinnedDrillFaultIds: string[],
   todayIso: string = new Date().toISOString().slice(0, 10),
 ): OnSnowMission {
-  // 1. Warmup / Retention Refresh
-  const needsRefresh = CASI_GOOFY_SKILL_TREE.find((s) => {
-    const sum = summaries[s.id];
-    return (
-      sum &&
-      (sum.mastery === 'mastered' || sum.mastery === 'proficient') &&
-      sum.retention === 'needs-refresh'
-    );
-  });
-  const fading =
-    needsRefresh ??
-    CASI_GOOFY_SKILL_TREE.find((s) => {
-      const sum = summaries[s.id];
-      return (
-        sum &&
-        (sum.mastery === 'mastered' ||
-          sum.mastery === 'proficient' ||
-          sum.mastery === 'practicing') &&
-        sum.retention === 'fading'
-      );
-    });
-  const fallbackWarmup =
-    fading ??
-    CASI_GOOFY_SKILL_TREE.slice()
-      .reverse()
-      .find((s) => {
-        const sum = summaries[s.id];
-        return sum && sum.sessionCount > 0;
-      }) ??
-    CASI_GOOFY_SKILL_TREE[0];
-
-  const warmupSummary = summaries[fallbackWarmup.id];
-  const warmupItem: MissionItem = {
-    slot: 'warmup',
-    slotLabelZh: needsRefresh
-      ? '1. 保持复检热身（Retention Refresh）'
-      : '1. 热身与手感激活（Warmup）',
-    titleZh: fallbackWarmup.titleZh,
-    subtitleZh:
-      warmupSummary?.retention === 'needs-refresh'
-        ? `距上次验证 ${warmupSummary.daysSinceLastPractice} 天 · 需复训 2 趟防衰减`
-        : warmupSummary?.retention === 'fading'
-          ? `距上次验证 ${warmupSummary.daysSinceLastPractice} 天 · 巩固保持率`
-          : `${fallbackWarmup.stageLabel} · 缓坡 2 趟激活站姿与平衡`,
-    cueZh: fallbackWarmup.externalFocusCue,
-    krTargetZh: fallbackWarmup.krGoal,
-    skillId: fallbackWarmup.id,
-  };
-
-  // 2. Primary Focus Skill
+  // 2. Pick Primary Focus Skill first so Warmup never duplicates it
   const primarySkill = getRecommendedNextSkill(summaries);
   const primarySummary = summaries[primarySkill.id];
   const primaryItem: MissionItem = {
@@ -230,6 +181,68 @@ export function generateOnSnowMission(
     krTargetZh: primarySummary ? `${primarySkill.krGoal}（${primarySummary.nextActionZh}）` : primarySkill.krGoal,
     skillId: primarySkill.id,
   };
+
+  // 1. Warmup / Retention Refresh (strictly excluding primarySkill.id)
+  const needsRefresh = CASI_GOOFY_SKILL_TREE.find((s) => {
+    if (s.id === primarySkill.id) return false;
+    const sum = summaries[s.id];
+    return (
+      sum &&
+      (sum.mastery === 'mastered' || sum.mastery === 'proficient') &&
+      sum.retention === 'needs-refresh'
+    );
+  });
+  const fading =
+    needsRefresh ??
+    CASI_GOOFY_SKILL_TREE.find((s) => {
+      if (s.id === primarySkill.id) return false;
+      const sum = summaries[s.id];
+      return (
+        sum &&
+        (sum.mastery === 'mastered' ||
+          sum.mastery === 'proficient' ||
+          sum.mastery === 'practicing') &&
+        sum.retention === 'fading'
+      );
+    });
+  const practicedWarmup =
+    fading ??
+    CASI_GOOFY_SKILL_TREE.slice()
+      .reverse()
+      .find((s) => {
+        if (s.id === primarySkill.id) return false;
+        const sum = summaries[s.id];
+        return sum && sum.sessionCount > 0;
+      });
+
+  const warmupItem: MissionItem = practicedWarmup
+    ? (() => {
+        const warmupSummary = summaries[practicedWarmup.id];
+        return {
+          slot: 'warmup',
+          slotLabelZh: needsRefresh
+            ? '1. 保持复检热身（Retention Refresh）'
+            : '1. 热身与手感激活（Warmup）',
+          titleZh: practicedWarmup.titleZh,
+          subtitleZh:
+            warmupSummary?.retention === 'needs-refresh'
+              ? `距上次验证 ${warmupSummary.daysSinceLastPractice} 天 · 需复训 2 趟防衰减`
+              : warmupSummary?.retention === 'fading'
+                ? `距上次验证 ${warmupSummary.daysSinceLastPractice} 天 · 巩固保持率`
+                : `${practicedWarmup.stageLabel} · 缓坡 2 趟激活站姿与平衡`,
+          cueZh: practicedWarmup.externalFocusCue,
+          krTargetZh: practicedWarmup.krGoal,
+          skillId: practicedWarmup.id,
+        };
+      })()
+    : {
+        slot: 'warmup',
+        slotLabelZh: '1. 平地关节激活与站姿热身（Warmup）',
+        titleZh: '平地踝膝活动与 Goofy 居中站姿激活',
+        subtitleZh: '上雪前 5 分钟 · 脱板/单脚平地找准双脚均匀承重感',
+        cueZh: '轻柔活动脚踝、膝盖与髋关节，双脚模拟 Goofy 鸭式站位做 10 次垂直微屈伸。',
+        krTargetZh: '双脚站稳无僵硬感，上下屈伸时上半身竖直居中、不折髋弯腰。',
+      };
 
   // 3. Targeted Fault Drill
   let selectedFault = pinnedDrillFaultIds
@@ -296,6 +309,22 @@ export function formatMissionAsMarkdown(mission: OnSnowMission): string {
   return lines.join('\n');
 }
 
+const FORBIDDEN_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+
+function sanitizeOwnRecord(raw: Record<string, unknown>): Record<string, unknown> {
+  const clean: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+  for (const key of Object.keys(raw)) {
+    if (!FORBIDDEN_KEYS.has(key)) {
+      clean[key] = raw[key];
+    }
+  }
+  return clean;
+}
+
 /**
  * Strictly validates an imported JSON archive payload before persisting to localStorage.
  */
@@ -304,15 +333,19 @@ export function validateArchivePayload(raw: unknown): ArchiveValidationResult {
     return { ok: false, error: '档案格式无效：根节点必须是 JSON 对象。' };
   }
 
-  const obj = raw as Record<string, unknown>;
+  const obj = sanitizeOwnRecord(raw as Record<string, unknown>);
   if (!Array.isArray(obj.logs)) {
     return { ok: false, error: '档案缺少合法的 logs 数组字段。' };
+  }
+  if (obj.logs.length > 5000) {
+    return { ok: false, error: '档案记录数量超过上限（最多 5000 条）。' };
   }
   if (!Array.isArray(obj.cognitiveCompletedIds)) {
     return { ok: false, error: '档案缺少合法的 cognitiveCompletedIds 数组字段。' };
   }
 
   const validSkillIds = new Set(CASI_GOOFY_SKILL_TREE.map((s) => s.id));
+  const seenIds = new Set<string>();
   const validatedLogs: OnSnowSessionLog[] = [];
 
   for (let i = 0; i < obj.logs.length; i++) {
@@ -320,15 +353,24 @@ export function validateArchivePayload(raw: unknown): ArchiveValidationResult {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
       return { ok: false, error: `第 ${i + 1} 条雪场记录格式无效。` };
     }
-    const rec = entry as Record<string, unknown>;
-    if (typeof rec.id !== 'string' || rec.id.trim().length === 0) {
+    const rec = sanitizeOwnRecord(entry as Record<string, unknown>);
+    if (typeof rec.id !== 'string' || rec.id.trim().length === 0 || FORBIDDEN_KEYS.has(rec.id)) {
       return { ok: false, error: `第 ${i + 1} 条记录缺少有效 id。` };
     }
+    if (seenIds.has(rec.id)) {
+      return { ok: false, error: `第 ${i + 1} 条记录包含重复的 id（${rec.id}）。` };
+    }
+    seenIds.add(rec.id);
+
     if (typeof rec.skillId !== 'string' || !validSkillIds.has(rec.skillId)) {
       return { ok: false, error: `第 ${i + 1} 条记录的 skillId（${String(rec.skillId)}）不在课程树中。` };
     }
     if (typeof rec.dateIso !== 'string' || !ISO_DATE_RE.test(rec.dateIso)) {
       return { ok: false, error: `第 ${i + 1} 条记录的日期格式需为 YYYY-MM-DD。` };
+    }
+    const ts = Date.parse(`${rec.dateIso}T00:00:00.000Z`);
+    if (Number.isNaN(ts) || new Date(ts).toISOString().slice(0, 10) !== rec.dateIso) {
+      return { ok: false, error: `第 ${i + 1} 条记录的日期 ${rec.dateIso} 不是有效的日历日期。` };
     }
     if (typeof rec.slopeType !== 'string' || !VALID_SLOPE_TYPES.has(rec.slopeType)) {
       return { ok: false, error: `第 ${i + 1} 条记录的 slopeType 不合法。` };
@@ -347,18 +389,19 @@ export function validateArchivePayload(raw: unknown): ArchiveValidationResult {
     if (
       typeof rec.caughtEdgeCount !== 'number' ||
       !Number.isFinite(rec.caughtEdgeCount) ||
-      rec.caughtEdgeCount < 0
+      rec.caughtEdgeCount < 0 ||
+      rec.caughtEdgeCount > 100
     ) {
-      return { ok: false, error: `第 ${i + 1} 条记录的 caughtEdgeCount 必须为非负数字。` };
+      return { ok: false, error: `第 ${i + 1} 条记录的 caughtEdgeCount 必须为 0–100 的数字。` };
     }
     if (
       !Array.isArray(rec.observedFaultIds) ||
-      !rec.observedFaultIds.every((f) => typeof f === 'string')
+      !rec.observedFaultIds.every((f) => typeof f === 'string' && !FORBIDDEN_KEYS.has(f))
     ) {
       return { ok: false, error: `第 ${i + 1} 条记录的 observedFaultIds 必须为字符串数组。` };
     }
-    if (typeof rec.notes !== 'string') {
-      return { ok: false, error: `第 ${i + 1} 条记录的 notes 必须为字符串。` };
+    if (typeof rec.notes !== 'string' || rec.notes.length > 1000) {
+      return { ok: false, error: `第 ${i + 1} 条记录的 notes 必须为不超过 1000 字的字符串。` };
     }
 
     validatedLogs.push({
@@ -379,7 +422,7 @@ export function validateArchivePayload(raw: unknown): ArchiveValidationResult {
     if (typeof id !== 'string') {
       return { ok: false, error: 'cognitiveCompletedIds 中包含非字符串项。' };
     }
-    if (validSkillIds.has(id) && !validatedCognitive.includes(id)) {
+    if (!FORBIDDEN_KEYS.has(id) && validSkillIds.has(id) && !validatedCognitive.includes(id)) {
       validatedCognitive.push(id);
     }
   }

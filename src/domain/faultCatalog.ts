@@ -33,15 +33,16 @@ export const FAULT_CATALOG: FaultDefinition[] = [
       speedMps: 4.0,
     }),
     symptomTags: ['nose-wont-drop', 'butt-falls-back'],
-    detect: (_params, sim) => sim.frontFootPressurePct < 40,
+    detect: (params, sim) =>
+      Math.abs(params.boardHeadingDeg) <= 90 && sim.frontFootPressurePct < 40,
   },
   {
     id: 'downhill-edge-catch',
     titleZh: '下坡刃误切（高危卡刃）',
     titleEn: 'Downhill Edge Catch',
     severity: 'high',
-    kpFeedback: '在横向滑行状态下，靠近山下的一侧板刃切入雪面，重心与立刃方向冲突。',
-    krFeedback: '雪板瞬间急停并把身体猛烈甩向下坡方向，是初学者最主要的摔倒原因。',
+    kpFeedback: '在斜滑控速时踝膝过度放松放平或过早向山下倾倒重心，身体姿态与安全立刃方向冲突。',
+    krFeedback: '靠近山下的一侧板刃瞬间切雪急停，雪板把身体猛烈甩向下坡方向，是初学者最主要的摔倒原因。',
     rootCause: '斜滑控速时过度放平或未过滚落线就提前切入新刃。',
     correctiveDrill: '后刃/前刃推坡“油门刹车”练习 + 花环练习：确认板头已指向滚落线后再切换另一侧刃。',
     exampleErrorParams: withDefaults({
@@ -145,6 +146,8 @@ export const FAULT_CATALOG: FaultDefinition[] = [
     }),
     symptomTags: ['tail-skid-no-link', 'toeside-faceplant'],
     detect: (params) =>
+      params.boardHeadingDeg * params.edgeAngleDeg < 0 &&
+      params.speedMps > 1 &&
       Math.abs(params.upperBodyCounterRotationDeg) >= 22 &&
       Math.abs(params.boardHeadingDeg) >= 25 &&
       Math.abs(params.edgeAngleDeg) >= 12 &&
@@ -155,8 +158,8 @@ export const FAULT_CATALOG: FaultDefinition[] = [
     titleZh: '前刃低头看脚',
     titleEn: 'Toeside Looking Down',
     severity: 'medium',
-    kpFeedback: '立前刃时弯腰低头盯雪板，膝踝未能主动顶鞋舌，导致髋部远离山坡。',
-    krFeedback: '前刃脚尖抓雪不足、小腿与脚踝易酸痛打滑，难以稳住前刃弧线。',
+    kpFeedback: '立前刃时弯腰低头盯雪板，膝踝未能主动顶鞋舌且小腿代偿紧张，导致髋部远离山坡。',
+    krFeedback: '雪板前刃抓雪不足、板底频繁侧滑漂移，难以划出稳定的前刃弧线。',
     rootCause: '前刃面朝山坡缺乏安全感，本能低头确认脚下位置，破坏胸髋竖直对齐。',
     correctiveDrill: '前刃推坡“看山坡远点”练习：双眼平视前方山坡 5 米处目标，让髋部轻推向山坡、胫骨贴紧鞋舌。',
     exampleErrorParams: withDefaults({
@@ -207,7 +210,7 @@ export const SYMPTOM_OPTIONS: SymptomOption[] = [
     id: 'butt-falls-back',
     labelZh: '老是向后倒摔屁股',
     descriptionZh: '后刃推坡或减速时经常失去平衡直接坐向山坡',
-    faultIds: ['heelside-low-sit', 'backseat-riding', 'broken-waist'],
+    faultIds: ['heelside-low-sit', 'backseat-riding', 'broken-waist', 'downhill-edge-catch'],
   },
   {
     id: 'toeside-faceplant',

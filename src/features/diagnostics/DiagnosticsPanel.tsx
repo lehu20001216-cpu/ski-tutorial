@@ -4,6 +4,7 @@ import {
   BookmarkCheck,
   BookmarkPlus,
   CheckCircle2,
+  Columns2,
   Eye,
   RotateCcw,
   SearchCheck,
@@ -45,8 +46,9 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
   const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([]);
 
   const pinnedDrillFaultIds = useAppStore((s) => s.pinnedDrillFaultIds);
+  const compareMode = useAppStore((s) => s.compareMode);
   const togglePinFault = useAppStore((s) => s.togglePinFault);
-  const setParams = useAppStore((s) => s.setParams);
+  const setPreviewErrorParams = useAppStore((s) => s.setPreviewErrorParams);
   const setCompareMode = useAppStore((s) => s.setCompareMode);
   const resetParamsToSkill = useAppStore((s) => s.resetParamsToSkill);
 
@@ -62,12 +64,22 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
   };
 
   const reproduceFaultIn3D = (fault: FaultDefinition) => {
-    setCompareMode('standard');
-    setParams(fault.exampleErrorParams);
+    setPreviewErrorParams(fault.exampleErrorParams);
+    setCompareMode('sideBySide');
   };
 
   const showCorrectPose = () => {
+    setPreviewErrorParams(null);
     resetParamsToSkill();
+  };
+
+  const toggleCompareError = () => {
+    if (compareMode === 'sideBySide') {
+      setPreviewErrorParams(null);
+      setCompareMode('standard');
+    } else {
+      setCompareMode('sideBySide');
+    }
   };
 
   return (
@@ -121,6 +133,27 @@ export function DiagnosticsPanel({ liveFaults }: DiagnosticsPanelProps) {
       {/* Mode A: Live 3D Pose Auto-Diagnostics */}
       {tab === 'live' && (
         <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-900/75 px-3 py-2 text-xs">
+            <span className="text-slate-300">
+              {compareMode === 'sideBySide'
+                ? '已开启并排对照（左：标准 · 右：玫红错误幽灵）'
+                : '开启同屏并排对照，直观对比正确与错误姿态'}
+            </span>
+            <button
+              type="button"
+              aria-pressed={compareMode === 'sideBySide'}
+              onClick={toggleCompareError}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                compareMode === 'sideBySide'
+                  ? 'border-rose-400/70 bg-rose-500/20 text-rose-200'
+                  : 'border-slate-600 bg-slate-950/60 text-slate-200 hover:border-sky-400'
+              }`}
+            >
+              <Columns2 className="h-3.5 w-3.5" />
+              {compareMode === 'sideBySide' ? '关闭对比错误姿势' : '对比错误姿势'}
+            </button>
+          </div>
+
           {liveFaults.length === 0 ? (
             <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-4 text-xs">
               <div className="flex items-center gap-2 font-semibold text-emerald-300">

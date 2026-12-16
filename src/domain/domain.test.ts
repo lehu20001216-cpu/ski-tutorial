@@ -365,5 +365,180 @@ describe('On-Snow Motor Skill Transfer Evaluation', () => {
         cognitiveCompletedIds: [],
       }).ok,
     ).toBe(false);
+
+    // Reject impossible calendar date like 2026-02-31
+    expect(
+      validateArchivePayload({
+        logs: [
+          {
+            id: 'bad-cal',
+            skillId: 'basics-stance',
+            dateIso: '2026-02-31',
+            slopeType: 'flat',
+            snowCondition: 'groomed',
+            successRatePct: 80,
+            caughtEdgeCount: 0,
+            observedFaultIds: [],
+            notes: '',
+          },
+        ],
+        cognitiveCompletedIds: [],
+      }).ok,
+    ).toBe(false);
+
+    // Reject duplicate log IDs
+    expect(
+      validateArchivePayload({
+        logs: [
+          {
+            id: 'dup-1',
+            skillId: 'basics-stance',
+            dateIso: '2026-12-15',
+            slopeType: 'flat',
+            snowCondition: 'groomed',
+            successRatePct: 80,
+            caughtEdgeCount: 0,
+            observedFaultIds: [],
+            notes: '',
+          },
+          {
+            id: 'dup-1',
+            skillId: 'basics-stance',
+            dateIso: '2026-12-16',
+            slopeType: 'flat',
+            snowCondition: 'groomed',
+            successRatePct: 85,
+            caughtEdgeCount: 0,
+            observedFaultIds: [],
+            notes: '',
+          },
+        ],
+        cognitiveCompletedIds: [],
+      }).ok,
+    ).toBe(false);
+
+    // Reject excessive caughtEdgeCount (> 100) and notes (> 1000 chars)
+    expect(
+      validateArchivePayload({
+        logs: [
+          {
+            id: 'cap-1',
+            skillId: 'basics-stance',
+            dateIso: '2026-12-15',
+            slopeType: 'flat',
+            snowCondition: 'groomed',
+            successRatePct: 80,
+            caughtEdgeCount: 150,
+            observedFaultIds: [],
+            notes: '',
+          },
+        ],
+        cognitiveCompletedIds: [],
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateArchivePayload({
+        logs: [
+          {
+            id: 'cap-2',
+            skillId: 'basics-stance',
+            dateIso: '2026-12-15',
+            slopeType: 'flat',
+            snowCondition: 'groomed',
+            successRatePct: 80,
+            caughtEdgeCount: 0,
+            observedFaultIds: [],
+            notes: 'x'.repeat(1001),
+          },
+        ],
+        cognitiveCompletedIds: [],
+      }).ok,
+    ).toBe(false);
+  });
+
+  it('guards NaN/Infinity inputs, unknown skill IDs, empty summaries, and knee hyperextension', () => {
+    const nanSim = evaluateBiomechanics({
+      slopeAngleDeg: Number.NaN,
+      comForeAft: Number.POSITIVE_INFINITY,
+      comLateral: Number.NEGATIVE_INFINITY,
+      kneeFlexion: Number.NaN,
+      hipHinge: Number.NaN,
+      edgeAngleDeg: Number.NaN,
+      torsionalTwistDeg: Number.NaN,
+      upperBodyCounterRotationDeg: Number.NaN,
+      boardHeadingDeg: Number.NaN,
+      speedMps: Number.NaN,
+    });
+    expect(Number.isFinite(nanSim.frontFootPressurePct)).toBe(true);
+    expect(Number.isFinite(nanSim.balanceScore)).toBe(true);
+    expect(Number.isFinite(nanSim.catchEdgeRisk)).toBe(true);
+    expect(Number.isFinite(nanSim.skeleton.com.x)).toBe(true);
+    expect(Object.is(nanSim.comEccentricity.foreAftRatio, -0)).toBe(false);
+
+    // Unknown skill ID must not unlock
+    expect(isSkillUnlocked('unknown-skill-id', {})).toBe(false);
+    // Empty summaries falls back to first node
+    expect(getRecommendedNextSkill({}).id).toBe(CASI_GOOFY_SKILL_TREE[0].id);
+
+    // Extreme heel lateral + low knee flexion must never hyperextend knee backward (z <= -0.01)
+    const extremeSim = evaluateBiomechanics({
+      ...DEFAULT_GOOFY_NEUTRAL_PARAMS,
+      kneeFlexion: 0,
+      comLateral: 1,
+      torsionalTwistDeg: 0,
+    });
+    expect(extremeSim.skeleton.rightKnee.z).toBeLessThanOrEqual(-0.01);
+    expect(extremeSim.skeleton.leftKnee.z).toBeLessThanOrEqual(-0.01);
+
+    // Over-squat penalty drops heelside-low-sit balanceScore well below 94
+    const lowSitFault = FAULT_CATALOG.find((f) => f.id === 'heelside-low-sit')!;
+    const lowSitSim = evaluateBiomechanics(lowSitFault.exampleErrorParams);
+    expect(lowSitSim.balanceScore).toBeLessThan(85);
+  });
+
+  it('guarantees mission Slot 1 never duplicates Slot 2, bidirectional symptom/fault consistency, and zero high-severity faults on referenceParams & Falling Leaf keyframes', () => {
+    // 0-log beginner mission: Slot 1 (warmup) !== Slot 2 (primary)
+    const zeroSummaries = evaluateSkillTransfer([], ['basics-stance'], '2026-12-16');
+    const zeroMission = generateOnSnowMission(zeroSummaries, [], [], '2026-12-16');
+    expect(zeroMission.items[0].skillId).not.toBe(zeroMission.items[1].skillId);
+    expect(zeroMission.items[1].skillId).toBe('basics-stance');
+
+    // Bidirectional SYMPTOM_OPTIONS <-> FAULT_CATALOG.symptomTags consistency
+    for (const sym of SYMPTOM_OPTIONS) {
+      for (const fId of sym.faultIds) {
+        const fault = FAULT_CATALOG.find((f) => f.id === fId);
+        expect(fault).toBeDefined();
+        expect(fault!.symptomTags).toContain(sym.id);
+      }
+    }
+    for (const fault of FAULT_CATALOG) {
+      for (const symId of fault.symptomTags) {
+        const sym = SYMPTOM_OPTIONS.find((s) => s.id === symId);
+        expect(sym).toBeDefined();
+        expect(sym!.faultIds).toContain(fault.id);
+      }
+    }
+
+    // Zero high-severity faults on referenceParams across all 12 skills
+    for (const skill of CASI_GOOFY_SKILL_TREE) {
+      const sim = evaluateBiomechanics(skill.referenceParams);
+      const highFaults = diagnoseFaults(skill.referenceParams, sim).filter(
+        (f) => f.severity === 'high',
+      );
+      expect(highFaults).toHaveLength(0);
+    }
+
+    // Textbook Falling Leaf tail-first keyframes (+105 / -105 deg) trigger 0 high-severity faults
+    for (const id of ['control-pendulum-heel', 'control-pendulum-toe']) {
+      const skill = getSkillById(id);
+      for (const kf of skill.keyframes) {
+        const sim = evaluateBiomechanics(kf.params);
+        const highFaults = diagnoseFaults(kf.params, sim).filter(
+          (f) => f.severity === 'high',
+        );
+        expect(highFaults).toHaveLength(0);
+      }
+    }
   });
 });

@@ -252,13 +252,28 @@ export function CurriculumPanel({ transferSummaries }: CurriculumPanelProps) {
                 </div>
                 <div className="flex items-center gap-2 text-[11px] tabular-nums text-slate-300">
                   <span>
-                    {prog.practicingOrAbove}/{prog.total} 实操
+                    {prog.practicingOrAbove}/{prog.total} 实操 · {prog.mastered} 掌握
                   </span>
-                  <div className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    role="progressbar"
+                    aria-label={`${stage.label} 实操进度 ${prog.practicingOrAbove}/${prog.total}，掌握 ${prog.mastered}/${prog.total}`}
+                    aria-valuenow={prog.completionPct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    className="relative h-1.5 w-16 overflow-hidden rounded-full bg-slate-800"
+                  >
                     <div
                       className="h-full rounded-full bg-sky-400 transition-all"
                       style={{ width: `${prog.completionPct}%` }}
                     />
+                    {prog.mastered > 0 && (
+                      <div
+                        className="absolute inset-y-0 left-0 rounded-full bg-amber-400 transition-all"
+                        style={{
+                          width: `${Math.round((prog.mastered / Math.max(1, prog.total)) * 100)}%`,
+                        }}
+                      />
+                    )}
                   </div>
                 </div>
               </div>
@@ -291,18 +306,20 @@ export function CurriculumPanel({ transferSummaries }: CurriculumPanelProps) {
                           {mastery === 'locked' && <Lock className="h-2.5 w-2.5" />}
                           {meta.label}
                         </span>
-                        {isRec && (
-                          <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
-                            推荐
-                          </span>
-                        )}
-                        {!isRec && retMeta && (
-                          <span
-                            className={`rounded border px-1.5 py-0.5 text-[10px] ${retMeta.className}`}
-                          >
-                            {retMeta.label}
-                          </span>
-                        )}
+                        <div className="flex flex-wrap items-center justify-end gap-1">
+                          {isRec && (
+                            <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
+                              推荐
+                            </span>
+                          )}
+                          {retMeta && (
+                            <span
+                              className={`rounded border px-1.5 py-0.5 text-[10px] ${retMeta.className}`}
+                            >
+                              {retMeta.label}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div className="mt-1.5 text-xs font-semibold text-slate-100">
                         {node.titleZh}

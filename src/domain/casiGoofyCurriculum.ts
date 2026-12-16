@@ -421,7 +421,7 @@ export const CASI_GOOFY_SKILL_TREE: SkillNode[] = [
         t: 1,
         label: '向左斜滑（板尾方向）',
         cue: '重心 60% 移向左脚，视线看左方',
-        params: withOverrides({ slopeAngleDeg: 11, comForeAft: -0.38, comLateral: 0.5, edgeAngleDeg: 24, torsionalTwistDeg: 5, boardHeadingDeg: 75, speedMps: 3.0 }),
+        params: withOverrides({ slopeAngleDeg: 11, comForeAft: -0.38, comLateral: 0.5, edgeAngleDeg: 24, torsionalTwistDeg: 5, boardHeadingDeg: 105, speedMps: 3.0 }),
       },
     ],
     relatedFaultIds: ['backseat-riding', 'counter-rotation', 'downhill-edge-catch'],
@@ -474,7 +474,7 @@ export const CASI_GOOFY_SKILL_TREE: SkillNode[] = [
         t: 1,
         label: '向板尾方向斜滑',
         cue: '重心移向左脚，平滑反向斜滑',
-        params: withOverrides({ slopeAngleDeg: 11, comForeAft: -0.38, comLateral: -0.5, edgeAngleDeg: -24, torsionalTwistDeg: -5, boardHeadingDeg: -75, speedMps: 3.0 }),
+        params: withOverrides({ slopeAngleDeg: 11, comForeAft: -0.38, comLateral: -0.5, edgeAngleDeg: -24, torsionalTwistDeg: -5, boardHeadingDeg: -105, speedMps: 3.0 }),
       },
     ],
     relatedFaultIds: ['broken-waist', 'counter-rotation', 'downhill-edge-catch'],
@@ -676,7 +676,8 @@ export function isSkillUnlocked(
   skillId: string,
   masteryMap: Record<string, SkillMasteryLevel>,
 ): boolean {
-  const skill = getSkillById(skillId);
+  const skill = CASI_GOOFY_SKILL_TREE.find((s) => s.id === skillId);
+  if (!skill) return false;
   if (skill.prerequisites.length === 0) return true;
   return skill.prerequisites.every((prereqId) => {
     const level = masteryMap[prereqId] ?? 'locked';
@@ -721,7 +722,7 @@ export function getRecommendedNextSkill(
   );
   if (needsRefresh) return needsRefresh;
 
-  return CASI_GOOFY_SKILL_TREE[CASI_GOOFY_SKILL_TREE.length - 1];
+  return CASI_GOOFY_SKILL_TREE[0];
 }
 
 /**

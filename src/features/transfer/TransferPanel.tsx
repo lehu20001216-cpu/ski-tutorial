@@ -81,14 +81,15 @@ export function TransferPanel({
     const avgCatch =
       totalSessions > 0 ? (totalCatches / totalSessions).toFixed(1) : '0.0';
 
-    // Trend comparing recent half vs earlier half
+    // Trend comparing recent half vs earlier half (sorted chronologically by dateIso)
     let catchTrendLabel = '暂无趋势';
     if (totalSessions >= 2) {
+      const sortedLogs = [...logs].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
       const mid = Math.floor(totalSessions / 2);
       const earlyAvg =
-        logs.slice(0, mid).reduce((a, b) => a + b.caughtEdgeCount, 0) / mid;
+        sortedLogs.slice(0, mid).reduce((a, b) => a + b.caughtEdgeCount, 0) / mid;
       const recentAvg =
-        logs.slice(mid).reduce((a, b) => a + b.caughtEdgeCount, 0) /
+        sortedLogs.slice(mid).reduce((a, b) => a + b.caughtEdgeCount, 0) /
         (totalSessions - mid);
       catchTrendLabel =
         recentAvg < earlyAvg
@@ -98,7 +99,7 @@ export function TransferPanel({
             : '保持平稳 →';
     }
 
-    // Top 3 observed faults
+    // Top 3 observed faults (filter unknown fault IDs before slicing)
     const faultCounts = new Map<string, number>();
     for (const log of logs) {
       for (const fId of log.observedFaultIds) {
@@ -106,10 +107,10 @@ export function TransferPanel({
       }
     }
     const topFaults = Array.from(faultCounts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 3)
       .map(([id, count]) => ({ fault: getFaultById(id), count }))
-      .filter((x) => x.fault !== undefined);
+      .filter((x) => x.fault !== undefined)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 3);
 
     // Retention warnings
     const retentionWarnings = CASI_GOOFY_SKILL_TREE.filter((node) => {
@@ -137,6 +138,7 @@ export function TransferPanel({
 
   // Copy & Import/Export status
   const [copiedMission, setCopiedMission] = useState(false);
+  const [copyStatusNotice, setCopyStatusNotice] = useState<string | null>(null);
   const [archiveNotice, setArchiveNotice] = useState<{
     type: 'ok' | 'error';
     message: string;
@@ -153,15 +155,41 @@ export function TransferPanel({
 
   const handleCopyMission = async () => {
     const md = formatMissionAsMarkdown(mission);
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(md);
-      setCopiedMission(true);
-      setTimeout(() => setCopiedMission(false), 2000);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(md);
+        copied = true;
+      }
     } catch {
-      setArchiveNotice({
-        type: 'error',
-        message: '无法访问剪贴板，请手动复制或导出档案。',
-      });
+      copied = false;
+    }
+
+    if (!copied && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = md;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
+    }
+
+    if (copied) {
+      setCopiedMission(true);
+      setCopyStatusNotice('任务单已复制到剪贴板，可直接粘贴到备忘录或微信。');
+      setTimeout(() => {
+        setCopiedMission(false);
+        setCopyStatusNotice(null);
+      }, 2600);
+    } else {
+      setCopyStatusNotice('当前浏览器限制剪贴板访问，请使用下方「导出 JSON」或手动截图保存。');
     }
   };
 
@@ -235,7 +263,7 @@ export function TransferPanel({
           <button
             type="button"
             onClick={handleCopyMission}
-            className="inline-flex items-center gap-1 rounded-lg border border-sky-400/50 bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-200 transition hover:bg-sky-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-sky-400/50 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-0 sm:px-2.5 sm:py-1"
           >
             {copiedMission ? (
               <>
@@ -250,6 +278,15 @@ export function TransferPanel({
             )}
           </button>
         </div>
+
+        {copyStatusNotice && (
+          <div
+            role="status"
+            className="mt-2 rounded-lg border border-sky-500/40 bg-sky-950/50 px-2.5 py-1.5 text-[11px] text-sky-200"
+          >
+            {copyStatusNotice}
+          </div>
+        )}
 
         <div className="mt-3 space-y-2">
           {mission.items.map((item) => (
@@ -380,7 +417,7 @@ export function TransferPanel({
               type="date"
               value={logDate}
               onChange={(e) => setLogDate(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1.5 text-xs tabular-nums text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-base tabular-nums text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-0 sm:px-2 sm:text-xs"
             />
           </label>
           <label className="block">
@@ -388,7 +425,7 @@ export function TransferPanel({
             <select
               value={logSlope}
               onChange={(e) => setLogSlope(e.target.value as SlopeType)}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1.5 text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-base text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-0 sm:px-2 sm:text-xs"
             >
               {(Object.keys(SLOPE_LABELS) as SlopeType[]).map((k) => (
                 <option key={k} value={k}>
@@ -402,7 +439,7 @@ export function TransferPanel({
             <select
               value={logSnow}
               onChange={(e) => setLogSnow(e.target.value as SnowCondition)}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1.5 text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-base text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-0 sm:px-2 sm:text-xs"
             >
               {(Object.keys(SNOW_LABELS) as SnowCondition[]).map((k) => (
                 <option key={k} value={k}>
@@ -432,17 +469,33 @@ export function TransferPanel({
               className="alpine-slider"
             />
           </label>
-          <label className="block">
-            <span className="text-[11px] text-slate-300">高危卡刃次数</span>
-            <input
-              type="number"
-              min={0}
-              max={30}
-              value={logCatchCount}
-              onChange={(e) => setLogCatchCount(Math.max(0, Number(e.target.value)))}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-xs tabular-nums text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-            />
-          </label>
+          <div>
+            <span className="block text-[11px] text-slate-300">高危卡刃次数</span>
+            <div className="mt-1 flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="减少卡刃次数"
+                onClick={() => setLogCatchCount((c) => Math.max(0, c - 1))}
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-600 bg-slate-950/80 text-base font-bold text-slate-100 transition hover:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-[34px] sm:min-w-[34px] sm:text-sm"
+              >
+                −
+              </button>
+              <span
+                aria-live="polite"
+                className="flex-1 rounded-lg border border-slate-700 bg-slate-950/60 py-2 text-center font-mono text-sm font-semibold tabular-nums text-slate-100 sm:py-1.5 sm:text-xs"
+              >
+                {logCatchCount} 次
+              </span>
+              <button
+                type="button"
+                aria-label="增加卡刃次数"
+                onClick={() => setLogCatchCount((c) => Math.min(30, c + 1))}
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-600 bg-slate-950/80 text-base font-bold text-slate-100 transition hover:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-[34px] sm:min-w-[34px] sm:text-sm"
+              >
+                +
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Multi-select observed faults */}
@@ -459,7 +512,7 @@ export function TransferPanel({
                   type="button"
                   aria-pressed={active}
                   onClick={() => toggleFormFault(f.id)}
-                  className={`rounded-md border px-2 py-1 text-[11px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                  className={`min-h-[40px] rounded-md border px-2.5 py-1.5 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-0 sm:px-2 sm:py-1 sm:text-[11px] ${
                     active
                       ? 'border-rose-400 bg-rose-500/20 text-rose-200'
                       : 'border-slate-700 bg-slate-950/60 text-slate-300 hover:border-slate-500'
@@ -479,7 +532,7 @@ export function TransferPanel({
             value={logNotes}
             onChange={(e) => setLogNotes(e.target.value)}
             placeholder="例如：右脚先放平时入弯更顺，前刃切后刃还略紧张"
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1.5 text-base text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-0 sm:text-xs"
           />
         </label>
 
@@ -499,7 +552,7 @@ export function TransferPanel({
             setLogNotes('');
             setSelectedFaultIds([]);
           }}
-          className="w-full rounded-lg bg-emerald-500 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+          className="min-h-[44px] w-full rounded-lg bg-emerald-500 py-2.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 sm:min-h-0 sm:py-2"
         >
           保存雪场实操记录（更新掌握度）
         </button>

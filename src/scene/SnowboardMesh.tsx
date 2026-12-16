@@ -64,13 +64,13 @@ function EdgeStrip({
     <mesh position={[0, 0.014, zSign * 0.129]}>
       <boxGeometry args={[1.24, 0.015, 0.014]} />
       <meshStandardMaterial
-        color={ghostMode ? '#e11d48' : active ? color : '#cbd5e1'}
-        emissive={ghostMode ? '#be123c' : active ? emissive : '#000000'}
-        emissiveIntensity={ghostMode ? 0.25 : active ? 0.85 : 0}
-        metalness={ghostMode ? 0.1 : active ? 0.25 : 0.82}
+        color={ghostMode ? '#9f1239' : active ? color : '#cbd5e1'}
+        emissive={ghostMode ? '#881337' : active ? emissive : '#000000'}
+        emissiveIntensity={ghostMode ? 0.08 : active ? 0.85 : 0}
+        metalness={ghostMode ? 0.08 : active ? 0.25 : 0.82}
         roughness={active ? 0.25 : 0.2}
         transparent={ghostMode}
-        opacity={ghostMode ? 0.44 : 1}
+        opacity={ghostMode ? 0.58 : 1}
         depthWrite={!ghostMode}
       />
     </mesh>
@@ -93,28 +93,28 @@ function BindingAssembly({
   ghostMode: boolean;
 }) {
   return (
-    <group position={[xPos, 0.036, 0]} rotation={[twistRollRad, degToRad(stanceAngleDeg), 0]}>
+    <group position={[xPos, 0.036, 0]} rotation={[twistRollRad, -degToRad(stanceAngleDeg), 0]}>
       {/* Baseplate */}
       <mesh castShadow={!ghostMode}>
         <boxGeometry args={[0.138, 0.024, 0.245]} />
         <meshStandardMaterial
-          color={ghostMode ? '#e11d48' : '#0f172a'}
+          color={ghostMode ? '#9f1239' : '#0f172a'}
           roughness={0.42}
           metalness={0.28}
           transparent={ghostMode}
-          opacity={ghostMode ? 0.42 : 1}
-          depthWrite={!ghostMode}
+          opacity={ghostMode ? 0.6 : 1}
+          depthWrite={true}
         />
       </mesh>
       {/* Heelcup & Highback (+Z heel side) */}
       <mesh position={[0, 0.095, 0.112]} rotation={[-0.18, 0, 0]} castShadow={!ghostMode}>
         <boxGeometry args={[0.122, 0.165, 0.018]} />
         <meshStandardMaterial
-          color={ghostMode ? '#fb7185' : '#1e293b'}
+          color={ghostMode ? '#881337' : '#1e293b'}
           roughness={0.35}
           metalness={0.22}
           transparent={ghostMode}
-          opacity={ghostMode ? 0.42 : 1}
+          opacity={ghostMode ? 0.58 : 1}
           depthWrite={!ghostMode}
         />
       </mesh>
@@ -129,10 +129,10 @@ function BindingAssembly({
       <mesh position={[0, 0.06, 0.015]}>
         <boxGeometry args={[0.145, 0.026, 0.048]} />
         <meshStandardMaterial
-          color={ghostMode ? '#e11d48' : '#334155'}
+          color={ghostMode ? '#881337' : '#334155'}
           roughness={0.5}
           transparent={ghostMode}
-          opacity={ghostMode ? 0.4 : 1}
+          opacity={ghostMode ? 0.56 : 1}
           depthWrite={!ghostMode}
         />
       </mesh>
@@ -140,10 +140,10 @@ function BindingAssembly({
       <mesh position={[0, 0.04, -0.092]}>
         <boxGeometry args={[0.132, 0.02, 0.032]} />
         <meshStandardMaterial
-          color={ghostMode ? '#e11d48' : '#1e293b'}
+          color={ghostMode ? '#881337' : '#1e293b'}
           roughness={0.5}
           transparent={ghostMode}
-          opacity={ghostMode ? 0.4 : 1}
+          opacity={ghostMode ? 0.56 : 1}
           depthWrite={!ghostMode}
         />
       </mesh>
@@ -184,14 +184,16 @@ export function SnowboardMesh({
       {/* Contoured main board deck — matte carbon-navy freeride base with clearcoat */}
       <mesh geometry={SHARED_DECK_GEOMETRY} castShadow={!ghostMode} receiveShadow={!ghostMode}>
         <meshPhysicalMaterial
-          color={ghostMode ? '#be123c' : '#111827'}
+          color={ghostMode ? '#9f1239' : '#111827'}
+          emissive={ghostMode ? '#881337' : '#000000'}
+          emissiveIntensity={ghostMode ? 0.08 : 0}
           roughness={0.32}
-          metalness={0.28}
+          metalness={ghostMode ? 0.08 : 0.28}
           clearcoat={ghostMode ? 0 : 0.85}
           clearcoatRoughness={0.14}
           transparent={ghostMode}
-          opacity={ghostMode ? 0.42 : 1}
-          depthWrite={!ghostMode}
+          opacity={ghostMode ? 0.6 : 1}
+          depthWrite={true}
         />
       </mesh>
 
@@ -218,10 +220,10 @@ export function SnowboardMesh({
         <mesh>
           <boxGeometry args={[0.11, 0.005, 0.2]} />
           <meshStandardMaterial
-            color={ghostMode ? '#e11d48' : '#f8fafc'}
+            color={ghostMode ? '#9f1239' : '#f8fafc'}
             roughness={0.28}
             transparent={ghostMode}
-            opacity={ghostMode ? 0.44 : 1}
+            opacity={ghostMode ? 0.58 : 1}
             depthWrite={!ghostMode}
           />
         </mesh>
@@ -232,14 +234,14 @@ export function SnowboardMesh({
             <meshStandardMaterial color="#0284c7" roughness={0.3} />
           </mesh>
         )}
-        {/* Lead Chevron pointing +X */}
-        <mesh position={[0.1, 0.002, 0]} rotation={[0, 0, -Math.PI / 2]}>
+        {/* Lead Chevron pointing +X (flattened so it sits flush on top of deck) */}
+        <mesh position={[0.1, 0.003, 0]} rotation={[0, 0, -Math.PI / 2]} scale={[0.08, 1, 1]}>
           <coneGeometry args={[0.048, 0.085, 3]} />
           <meshStandardMaterial
-            color={ghostMode ? '#fda4af' : '#f8fafc'}
+            color={ghostMode ? '#be123c' : '#f8fafc'}
             roughness={0.25}
             transparent={ghostMode}
-            opacity={ghostMode ? 0.45 : 1}
+            opacity={ghostMode ? 0.58 : 1}
             depthWrite={!ghostMode}
           />
         </mesh>
@@ -249,10 +251,10 @@ export function SnowboardMesh({
       <mesh position={[-0.57, 0.03, 0]} rotation={[-halfTwistRad, 0, 0]}>
         <boxGeometry args={[0.08, 0.005, 0.165]} />
         <meshStandardMaterial
-          color={ghostMode ? '#e11d48' : '#475569'}
+          color={ghostMode ? '#881337' : '#475569'}
           roughness={0.38}
           transparent={ghostMode}
-          opacity={ghostMode ? 0.42 : 1}
+          opacity={ghostMode ? 0.56 : 1}
           depthWrite={!ghostMode}
         />
       </mesh>

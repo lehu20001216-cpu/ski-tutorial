@@ -88,6 +88,13 @@ export function Lesson3DPanel() {
     setTimelineT(Math.max(0, Math.min(1, timelineT + delta)));
   };
 
+  const handleTogglePlay = () => {
+    if (!isPlaying && timelineT >= 0.999) {
+      setTimelineT(0);
+    }
+    setIsPlaying(!isPlaying);
+  };
+
   return (
     <div className="space-y-4">
       {/* Skill Title & External Focus */}
@@ -141,6 +148,15 @@ export function Lesson3DPanel() {
             );
           })}
         </div>
+        {compareMode === 'sideBySide' && (
+          <div className="mt-2 flex items-center gap-2 rounded-lg border border-white/10 bg-slate-900/80 px-2.5 py-1.5 text-[11px] text-slate-200">
+            <span className="inline-block h-2 w-2 rounded-full bg-sky-400" />
+            <span>天蓝 = 标准示范</span>
+            <span className="text-slate-500">·</span>
+            <span className="inline-block h-2 w-2 rounded-full bg-rose-500" />
+            <span>玫红 = 典型错误</span>
+          </div>
+        )}
         {compareMode !== 'standard' && (
           <p className="mt-2 rounded-lg border border-rose-500/30 bg-rose-950/30 px-2.5 py-1.5 text-xs text-rose-200">
             <span className="font-semibold text-rose-300">典型错误对照：</span>
@@ -155,7 +171,7 @@ export function Lesson3DPanel() {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setIsPlaying(!isPlaying)}
+              onClick={handleTogglePlay}
               aria-pressed={isPlaying}
               className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
             >
@@ -224,20 +240,33 @@ export function Lesson3DPanel() {
               t = {Math.round(timelineT * 100)}%
             </span>
           </div>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={timelineT}
-            aria-label="3D 动作时间轴进度"
-            aria-valuetext={`${Math.round(timelineT * 100)}% ${interpolated.phaseLabel}`}
-            onChange={(e) => {
-              setIsPlaying(false);
-              setTimelineT(Number(e.target.value));
-            }}
-            className="alpine-slider"
-          />
+          <div className="relative pt-1">
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={timelineT}
+              aria-label="3D 动作时间轴进度"
+              aria-valuetext={`${Math.round(timelineT * 100)}% ${interpolated.phaseLabel}`}
+              onChange={(e) => {
+                setIsPlaying(false);
+                setTimelineT(Number(e.target.value));
+              }}
+              className="alpine-slider"
+            />
+            <div className="pointer-events-none relative mt-1 h-2" aria-hidden="true">
+              {skill.keyframes.map((kf, idx) => (
+                <span
+                  key={kf.label}
+                  className={`absolute top-0 h-1.5 w-1 -translate-x-1/2 rounded-full ${
+                    interpolated.activeKeyframeIndex === idx ? 'bg-sky-400' : 'bg-slate-500'
+                  }`}
+                  style={{ left: `${kf.t * 100}%` }}
+                />
+              ))}
+            </div>
+          </div>
           <p className="text-xs text-slate-300">{interpolated.cue}</p>
         </div>
       </div>

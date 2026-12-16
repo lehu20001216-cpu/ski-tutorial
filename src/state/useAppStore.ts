@@ -64,6 +64,7 @@ export interface AppState {
   activeModule: AppModuleId;
   selectedSkillId: string;
   params: BiomechControlParams;
+  previewErrorParams: BiomechControlParams | null;
   compareMode: CompareMode;
   showSkeletonOverlay: boolean;
   cameraPreset: CameraPreset;
@@ -82,6 +83,7 @@ export interface AppState {
     value: BiomechControlParams[K],
   ) => void;
   setParams: (next: BiomechControlParams) => void;
+  setPreviewErrorParams: (next: BiomechControlParams | null) => void;
   resetParamsToSkill: () => void;
   setCompareMode: (mode: CompareMode) => void;
   setShowSkeletonOverlay: (v: boolean) => void;
@@ -102,7 +104,8 @@ const initialSkill = CASI_GOOFY_SKILL_TREE[0];
 export const useAppStore = create<AppState>((set, get) => ({
   activeModule: 'curriculum',
   selectedSkillId: initialSkill.id,
-  params: { ...DEFAULT_GOOFY_NEUTRAL_PARAMS, ...initialSkill.referenceParams },
+  params: { ...DEFAULT_GOOFY_NEUTRAL_PARAMS, ...interpolateSkillKeyframes(initialSkill, 0).params },
+  previewErrorParams: null,
   compareMode: 'standard',
   showSkeletonOverlay: false,
   cameraPreset: 'threeQuarter',
@@ -124,7 +127,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     const skill = getSkillById(skillId);
     set({
       selectedSkillId: skill.id,
-      params: { ...skill.referenceParams },
+      params: interpolateSkillKeyframes(skill, 0).params,
+      previewErrorParams: null,
       compareMode: 'standard',
       timelineT: 0,
       isPlaying: false,
@@ -132,30 +136,45 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   updateParam: (key, value) =>
-    set((s) => ({
-      params: { ...s.params, [key]: value },
-      isPlaying: false,
-      compareMode: s.compareMode === 'error' ? 'standard' : s.compareMode,
-    })),
+    set((s) => {
+      const baseParams =
+        s.compareMode === 'error'
+          ? (s.previewErrorParams ?? computeSynchronizedErrorParams(s.selectedSkillId, s.params))
+          : s.params;
+      return {
+        params: { ...baseParams, [key]: value },
+        previewErrorParams: s.compareMode === 'error' ? null : s.previewErrorParams,
+        isPlaying: false,
+        compareMode: s.compareMode === 'error' ? 'standard' : s.compareMode,
+      };
+    }),
 
   setParams: (next) =>
     set((s) => ({
       params: { ...next },
+      previewErrorParams: null,
       isPlaying: false,
       compareMode: s.compareMode === 'error' ? 'standard' : s.compareMode,
     })),
+
+  setPreviewErrorParams: (previewErrorParams) => set({ previewErrorParams }),
 
   resetParamsToSkill: () => {
     const skill = getSkillById(get().selectedSkillId);
     set({
       params: { ...skill.referenceParams },
+      previewErrorParams: null,
       compareMode: 'standard',
       timelineT: 0,
       isPlaying: false,
     });
   },
 
-  setCompareMode: (compareMode) => set({ compareMode }),
+  setCompareMode: (compareMode) =>
+    set((s) => ({
+      compareMode,
+      previewErrorParams: compareMode === 'standard' ? null : s.previewErrorParams,
+    })),
   setShowSkeletonOverlay: (showSkeletonOverlay) => set({ showSkeletonOverlay }),
   setCameraPreset: (cameraPreset) => set({ cameraPreset }),
 

@@ -94,6 +94,11 @@ class WebGLErrorBoundary extends Component<
   }
 }
 
+interface OrbitControlsLike {
+  target: THREE.Vector3;
+  update: () => void;
+}
+
 function CameraRig({
   preset,
   isSideBySide,
@@ -106,6 +111,7 @@ function CameraRig({
   nudge: { yaw: number; pitch: number; seq: number };
 }) {
   const { camera, size, invalidate } = useThree();
+  const controls = useThree((s) => s.controls) as OrbitControlsLike | null;
 
   // Apply non-distorting PerspectiveCamera view offset so the rider sits squarely
   // in the unobstructed left viewport region when the right glass drawer is open.
@@ -132,9 +138,14 @@ function CameraRig({
     const [x, y, z] = CAMERA_PRESETS[preset];
     const distScale = isSideBySide ? 1.24 : 1;
     camera.position.set(x * distScale, y * distScale, z * distScale);
-    camera.lookAt(0, 0.85, 0);
+    if (controls?.target) {
+      controls.target.set(0, 0.85, 0);
+      controls.update();
+    } else {
+      camera.lookAt(0, 0.85, 0);
+    }
     invalidate();
-  }, [camera, preset, isSideBySide, invalidate]);
+  }, [camera, controls, preset, isSideBySide, invalidate]);
 
   useEffect(() => {
     if (nudge.seq === 0) return;
@@ -144,10 +155,35 @@ function CameraRig({
     spherical.phi = Math.max(0.2, Math.min(Math.PI * 0.48, spherical.phi + nudge.pitch));
     offset.setFromSpherical(spherical);
     camera.position.copy(offset.add(new THREE.Vector3(0, 0.85, 0)));
-    camera.lookAt(0, 0.85, 0);
+    if (controls?.target) {
+      controls.target.set(0, 0.85, 0);
+      controls.update();
+    } else {
+      camera.lookAt(0, 0.85, 0);
+    }
     invalidate();
-  }, [camera, nudge, invalidate]);
+  }, [camera, controls, nudge, invalidate]);
 
+  return null;
+}
+
+function WebGLContextHandler() {
+  const { gl, invalidate } = useThree();
+  useEffect(() => {
+    const dom = gl.domElement;
+    const handleLost = (e: Event) => {
+      e.preventDefault();
+    };
+    const handleRestored = () => {
+      invalidate();
+    };
+    dom.addEventListener('webglcontextlost', handleLost, false);
+    dom.addEventListener('webglcontextrestored', handleRestored, false);
+    return () => {
+      dom.removeEventListener('webglcontextlost', handleLost, false);
+      dom.removeEventListener('webglcontextrestored', handleRestored, false);
+    };
+  }, [gl, invalidate]);
   return null;
 }
 
@@ -166,23 +202,64 @@ function SceneInvalidator({ deps }: { deps: unknown[] }) {
 function FallLineChevrons({ headingDeg }: { headingDeg: number }) {
   const headingRad = degToRad(headingDeg);
   const positions = [-2.4, 2.2, 3.8, 5.4];
+  const chevronPts: [number, number, number][] = [
+    [-0.2, 0, -0.32],
+    [0.2, 0, 0],
+    [-0.2, 0, 0.32],
+  ];
   return (
     <group rotation={[0, headingRad, 0]}>
       {positions.map((x) => (
-        <group key={x} position={[x, 0.012, 0]}>
+        <group key={x} position={[x, 0.014, 0]}>
           <Line
-            points={[
-              [-0.2, 0, -0.32],
-              [0.2, 0, 0],
-              [-0.2, 0, 0.32],
-            ]}
-            color="#3b82f6"
-            lineWidth={2.5}
+            points={chevronPts}
+            position={[0, -0.002, 0]}
+            color="#0f172a"
+            lineWidth={5.2}
             transparent
-            opacity={0.55}
+            opacity={0.42}
+            toneMapped={false}
+          />
+          <Line
+            points={chevronPts}
+            color="#1d4ed8"
+            lineWidth={3.2}
+            transparent
+            opacity={0.88}
+            toneMapped={false}
           />
         </group>
       ))}
+    </group>
+  );
+}
+
+/**
+ * High-contrast COM Snow Projection Ring in slope-local coordinates so it never buries
+ * underground during steep carving edge angles.
+ */
+function ComSnowProjectionRing({
+  com,
+  edgeRollRad,
+}: {
+  com: { x: number; y: number; z: number };
+  edgeRollRad: number;
+}) {
+  const projectedZ = com.z * Math.cos(edgeRollRad) + com.y * Math.sin(edgeRollRad);
+  return (
+    <group position={[com.x, 0.012, projectedZ]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.04, 0.052, 24]} />
+        <meshBasicMaterial color="#0f172a" side={THREE.DoubleSide} toneMapped={false} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
+        <ringGeometry args={[0.052, 0.088, 24]} />
+        <meshBasicMaterial color="#d97706" side={THREE.DoubleSide} toneMapped={false} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0015, 0]}>
+        <ringGeometry args={[0.088, 0.104, 24]} />
+        <meshBasicMaterial color="#0f172a" side={THREE.DoubleSide} toneMapped={false} />
+      </mesh>
     </group>
   );
 }
@@ -201,12 +278,13 @@ function PredictedTrajectoryArc({
   const { points, underPoints, color } = useMemo(() => {
     const pts: [number, number, number][] = [];
     const under: [number, number, number][] = [];
+    const startX = 1.34;
     const arcLen = 3.6;
     const steps = 32;
 
     if (!turnRadiusM || turnDirection === 'straight') {
       for (let i = 0; i <= steps; i++) {
-        const x = 0.8 + (i / steps) * arcLen;
+        const x = startX + (i / steps) * arcLen;
         pts.push([x, 0.02, 0]);
         under.push([x, 0.015, 0]);
       }
@@ -218,7 +296,7 @@ function PredictedTrajectoryArc({
     for (let i = 0; i <= steps; i++) {
       const s = (i / steps) * arcLen;
       const theta = s / r;
-      const x = 0.8 + r * Math.sin(theta);
+      const x = startX + r * Math.sin(theta);
       const z = zSign * r * (1 - Math.cos(theta));
       pts.push([x, 0.02, z]);
       under.push([x, 0.015, z]);
@@ -233,8 +311,23 @@ function PredictedTrajectoryArc({
   return (
     <group>
       {/* Subtle dark contrast bed so the vivid trajectory ribbon pops cleanly on bright snow */}
-      <Line points={underPoints} color="#0f172a" lineWidth={5.2} transparent opacity={0.35} />
-      <Line points={points} color={color} lineWidth={3.4} dashed dashSize={0.22} gapSize={0.09} />
+      <Line
+        points={underPoints}
+        color="#0f172a"
+        lineWidth={5.2}
+        transparent
+        opacity={0.38}
+        toneMapped={false}
+      />
+      <Line
+        points={points}
+        color={color}
+        lineWidth={3.4}
+        dashed
+        dashSize={0.22}
+        gapSize={0.09}
+        toneMapped={false}
+      />
     </group>
   );
 }
@@ -329,10 +422,11 @@ export function SnowboardStage({
           gl={{
             antialias: true,
             toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.05,
+            toneMappingExposure: 0.96,
           }}
           camera={{ position: CAMERA_PRESETS.threeQuarter, fov: 42, near: 0.1, far: 300 }}
         >
+          <WebGLContextHandler />
           {/* Daytime Alpine Sky, Sunlight, Fog & Distant Mountain Range */}
           <AlpineSkyAndMountains />
 
@@ -355,6 +449,8 @@ export function SnowboardStage({
             ]}
           />
           <OrbitControls
+            makeDefault
+            enablePan={false}
             target={[0, 0.85, 0]}
             enableDamping
             dampingFactor={0.08}
@@ -370,9 +466,10 @@ export function SnowboardStage({
             {/* Soft grounded contact shadow beneath the snowboard & rider */}
             <ContactShadows
               position={[0, 0.002, 0]}
-              opacity={0.48}
+              opacity={0.35}
               scale={isSideBySide ? 5.2 : 3.4}
               blur={2.2}
+              near={0.025}
               far={2.2}
               resolution={256}
               frames={Infinity}
@@ -382,65 +479,53 @@ export function SnowboardStage({
             {/* Fall-line chevrons */}
             <FallLineChevrons headingDeg={params.boardHeadingDeg} />
 
-            {isSideBySide && errorSimulation ? (
-              <>
-                {/* Standard Reference Rider (Left lane, z = -0.68) */}
-                <group position={[0, 0, -0.68]}>
-                  <PredictedTrajectoryArc
-                    turnRadiusM={simulation.turnRadiusM}
-                    turnDirection={simulation.turnDirection}
-                  />
-                  <LeadFootArrow />
-                  <group rotation={[edgeRollRad, 0, 0]}>
-                    <SnowboardMesh
-                      activeEdge={simulation.activeEdge}
-                      frontFootPressurePct={simulation.frontFootPressurePct}
-                      rearFootPressurePct={simulation.rearFootPressurePct}
-                      torsionalTwistDeg={params.torsionalTwistDeg}
-                    />
-                    <GoofyRiderRig
-                      pose={simulation.skeleton}
-                      showSkeletonOverlay={showSkeletonOverlay}
-                    />
-                  </group>
-                </group>
-
-                {/* Crimson Ghost Error Rider (Right lane, z = +0.68) */}
-                <group position={[0, 0, 0.68]}>
-                  <group rotation={[errorEdgeRollRad, 0, 0]}>
-                    <SnowboardMesh
-                      activeEdge={errorSimulation.activeEdge}
-                      frontFootPressurePct={errorSimulation.frontFootPressurePct}
-                      rearFootPressurePct={errorSimulation.rearFootPressurePct}
-                      torsionalTwistDeg={(errorParams ?? params).torsionalTwistDeg}
-                      ghostMode
-                    />
-                    <GoofyRiderRig
-                      pose={errorSimulation.skeleton}
-                      showSkeletonOverlay={false}
-                      ghostMode
-                    />
-                  </group>
-                </group>
-              </>
-            ) : (
-              <group>
-                <PredictedTrajectoryArc
-                  turnRadiusM={simulation.turnRadiusM}
-                  turnDirection={simulation.turnDirection}
+            {/* Standard Reference Rider — kept stably mounted across sideBySide toggles */}
+            <group position={[0, 0, isSideBySide ? -0.68 : 0]}>
+              <PredictedTrajectoryArc
+                turnRadiusM={simulation.turnRadiusM}
+                turnDirection={simulation.turnDirection}
+              />
+              <LeadFootArrow />
+              <ComSnowProjectionRing
+                com={simulation.skeleton.com}
+                edgeRollRad={edgeRollRad}
+              />
+              <group
+                position={[0, Math.abs(Math.sin(edgeRollRad)) * 0.135, 0]}
+                rotation={[edgeRollRad, 0, 0]}
+              >
+                <SnowboardMesh
+                  activeEdge={simulation.activeEdge}
+                  frontFootPressurePct={simulation.frontFootPressurePct}
+                  rearFootPressurePct={simulation.rearFootPressurePct}
+                  torsionalTwistDeg={params.torsionalTwistDeg}
                 />
-                <LeadFootArrow />
-                <group rotation={[edgeRollRad, 0, 0]}>
+                <GoofyRiderRig
+                  pose={simulation.skeleton}
+                  showSkeletonOverlay={showSkeletonOverlay}
+                  isErrorDemo={isSingleError}
+                />
+              </group>
+            </group>
+
+            {/* Crimson Ghost Error Rider (Right lane, z = +0.68) */}
+            {isSideBySide && errorSimulation && (
+              <group position={[0, 0, 0.68]}>
+                <group
+                  position={[0, Math.abs(Math.sin(errorEdgeRollRad)) * 0.135, 0]}
+                  rotation={[errorEdgeRollRad, 0, 0]}
+                >
                   <SnowboardMesh
-                    activeEdge={simulation.activeEdge}
-                    frontFootPressurePct={simulation.frontFootPressurePct}
-                    rearFootPressurePct={simulation.rearFootPressurePct}
-                    torsionalTwistDeg={params.torsionalTwistDeg}
+                    activeEdge={errorSimulation.activeEdge}
+                    frontFootPressurePct={errorSimulation.frontFootPressurePct}
+                    rearFootPressurePct={errorSimulation.rearFootPressurePct}
+                    torsionalTwistDeg={(errorParams ?? params).torsionalTwistDeg}
+                    ghostMode
                   />
                   <GoofyRiderRig
-                    pose={simulation.skeleton}
-                    showSkeletonOverlay={showSkeletonOverlay}
-                    isErrorDemo={isSingleError}
+                    pose={errorSimulation.skeleton}
+                    showSkeletonOverlay={false}
+                    ghostMode
                   />
                 </group>
               </group>

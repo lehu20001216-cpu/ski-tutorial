@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bone, FlaskConical, Gauge, RotateCcw, Sliders } from 'lucide-react';
+import { FlaskConical, Gauge, RotateCcw, Sliders } from 'lucide-react';
 import { DEFAULT_GOOFY_NEUTRAL_PARAMS } from '@/domain/biomechanicsEngine';
 import type {
   BiomechControlParams,
@@ -83,6 +83,24 @@ const CAUSAL_PRESETS: LabPreset[] = [
       edgeAngleDeg: 6,
       torsionalTwistDeg: -10,
       boardHeadingDeg: 20,
+      speedMps: 4.2,
+    },
+  },
+  {
+    id: 'counter-rotation-whip',
+    label: '上半身反拧甩尾实验',
+    caption: '肩部反拧 -34° → 板尾横扫搓雪、难以衔接下一弯',
+    params: {
+      ...DEFAULT_GOOFY_NEUTRAL_PARAMS,
+      slopeAngleDeg: 12,
+      comForeAft: 0.08,
+      comLateral: 0.35,
+      kneeFlexion: 0.36,
+      hipHinge: 0.2,
+      edgeAngleDeg: 20,
+      torsionalTwistDeg: 0,
+      upperBodyCounterRotationDeg: -34,
+      boardHeadingDeg: 45,
       speedMps: 4.2,
     },
   },
@@ -190,7 +208,7 @@ const SLIDER_GROUPS: SliderGroup[] = [
   },
   {
     id: 'slope',
-    title: '坡度与航向',
+    title: '坡度、航向与速度',
     items: [
       {
         key: 'slopeAngleDeg',
@@ -212,12 +230,22 @@ const SLIDER_GROUPS: SliderGroup[] = [
         step: 2,
         unit: '°',
       },
+      {
+        key: 'speedMps',
+        label: '滑行速度 (m/s)',
+        leftPolarity: '静止 0',
+        rightPolarity: '高速 12 m/s',
+        min: 0,
+        max: 12,
+        step: 0.2,
+        unit: ' m/s',
+      },
     ],
   },
 ];
 
 function quadrantBg(pct: number, baseRgb: string): string {
-  const alpha = Math.min(0.75, 0.14 + (pct / 50) * 0.6);
+  const alpha = Math.min(0.45, 0.12 + (pct / 60) * 0.33);
   return `rgba(${baseRgb}, ${alpha.toFixed(2)})`;
 }
 
@@ -231,12 +259,24 @@ export function BiomechLabPanel({
   const updateParam = useAppStore((s) => s.updateParam);
   const setParams = useAppStore((s) => s.setParams);
   const resetParamsToSkill = useAppStore((s) => s.resetParamsToSkill);
-  const showSkeletonOverlay = useAppStore((s) => s.showSkeletonOverlay);
-  const setShowSkeletonOverlay = useAppStore((s) => s.setShowSkeletonOverlay);
 
   const { quadrantPressure, comEccentricity } = simulation;
-  const comDotX = 50 + comEccentricity.foreAftRatio * 36;
-  const comDotY = 50 + comEccentricity.lateralRatio * 36;
+  const comDotX = 50 + comEccentricity.foreAftRatio * 26;
+  const comDotY = 50 + comEccentricity.lateralRatio * 26;
+  const maxQuadVal = Math.max(
+    quadrantPressure.rearToe,
+    quadrantPressure.frontToe,
+    quadrantPressure.rearHeel,
+    quadrantPressure.frontHeel,
+  );
+  const maxQuadKey =
+    quadrantPressure.frontToe === maxQuadVal
+      ? 'frontToe'
+      : quadrantPressure.frontHeel === maxQuadVal
+        ? 'frontHeel'
+        : quadrantPressure.rearToe === maxQuadVal
+          ? 'rearToe'
+          : 'rearHeel';
 
   return (
     <div className="space-y-4">
@@ -263,6 +303,44 @@ export function BiomechLabPanel({
         </button>
       </div>
 
+      {/* Compact 4-Metric Telemetry Strip visible across all 3 tabs */}
+      <div className="grid grid-cols-2 gap-1.5 text-xs tabular-nums">
+        <div className="rounded-lg border border-white/10 bg-slate-900/80 px-2.5 py-2">
+          <div className="text-[10px] text-slate-300">前后脚 (右/左)</div>
+          <div className="mt-0.5 font-semibold text-sky-300">
+            {simulation.frontFootPressurePct}% / {simulation.rearFootPressurePct}%
+          </div>
+        </div>
+        <div
+          className={`rounded-lg border px-2.5 py-2 ${
+            simulation.catchEdgeRisk >= 60
+              ? 'border-rose-500/50 bg-rose-950/40'
+              : 'border-white/10 bg-slate-900/80'
+          }`}
+        >
+          <div className="text-[10px] text-slate-300">卡刃风险</div>
+          <div
+            className={`mt-0.5 font-semibold ${
+              simulation.catchEdgeRisk >= 60 ? 'text-rose-300' : 'text-emerald-300'
+            }`}
+          >
+            {simulation.catchEdgeRisk}%
+          </div>
+        </div>
+        <div className="rounded-lg border border-white/10 bg-slate-900/80 px-2.5 py-2">
+          <div className="text-[10px] text-slate-300">抓地 / 平衡</div>
+          <div className="mt-0.5 font-semibold text-white">
+            {simulation.edgeGripScore} / {simulation.balanceScore}
+          </div>
+        </div>
+        <div className="rounded-lg border border-white/10 bg-slate-900/80 px-2.5 py-2">
+          <div className="text-[10px] text-slate-300">预计轨迹</div>
+          <div className="mt-0.5 font-semibold text-white">
+            {simulation.turnRadiusM ? `R = ${simulation.turnRadiusM} m` : '直滑下坡'}
+          </div>
+        </div>
+      </div>
+
       {/* 3-Tab Progressive Disclosure Segmented Switcher */}
       <div
         className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-slate-900/80 p-1"
@@ -270,9 +348,11 @@ export function BiomechLabPanel({
         aria-label="生物力学实验室分区"
       >
         <button
+          id="lab-tab-presets"
           type="button"
           role="tab"
           aria-selected={labTab === 'presets'}
+          aria-controls="lab-panel-presets"
           onClick={() => setLabTab('presets')}
           className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
             labTab === 'presets'
@@ -284,9 +364,11 @@ export function BiomechLabPanel({
           实验预设
         </button>
         <button
+          id="lab-tab-sliders"
           type="button"
           role="tab"
           aria-selected={labTab === 'sliders'}
+          aria-controls="lab-panel-sliders"
           onClick={() => setLabTab('sliders')}
           className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
             labTab === 'sliders'
@@ -298,9 +380,11 @@ export function BiomechLabPanel({
           参数精调
         </button>
         <button
+          id="lab-tab-heatmap"
           type="button"
           role="tab"
           aria-selected={labTab === 'heatmap'}
+          aria-controls="lab-panel-heatmap"
           onClick={() => setLabTab('heatmap')}
           className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
             labTab === 'heatmap'
@@ -313,9 +397,14 @@ export function BiomechLabPanel({
         </button>
       </div>
 
-      {/* TAB 1: Causal Experiment Presets + Instant Live Outcome Readout */}
+      {/* TAB 1: Causal Experiment Presets */}
       {labTab === 'presets' && (
-        <div className="space-y-3.5">
+        <div
+          id="lab-panel-presets"
+          role="tabpanel"
+          aria-labelledby="lab-tab-presets"
+          className="space-y-3"
+        >
           <div className="grid grid-cols-1 gap-2">
             {CAUSAL_PRESETS.map((preset) => {
               const selected = activePresetId === preset.id;
@@ -343,67 +432,17 @@ export function BiomechLabPanel({
               );
             })}
           </div>
-
-          {/* Instant Live Outcome Readout */}
-          <div className="space-y-2.5 rounded-xl border border-white/10 bg-slate-900/75 p-3.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-200">即时生物力学推演结果</span>
-              <button
-                type="button"
-                onClick={() => setShowSkeletonOverlay(!showSkeletonOverlay)}
-                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition ${
-                  showSkeletonOverlay
-                    ? 'border-amber-400/60 bg-amber-400/20 text-amber-200'
-                    : 'border-white/15 bg-slate-800 text-slate-300 hover:text-white'
-                }`}
-              >
-                <Bone className="h-3 w-3" />
-                X-Ray {showSkeletonOverlay ? '已开' : '开启'}
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
-              <div className="rounded-lg border border-white/10 bg-slate-950/60 p-2.5">
-                <div className="text-[10px] text-slate-400">前后脚压力（右/左）</div>
-                <div className="mt-0.5 font-semibold text-sky-300">
-                  {simulation.frontFootPressurePct}% / {simulation.rearFootPressurePct}%
-                </div>
-              </div>
-              <div
-                className={`rounded-lg border p-2.5 ${
-                  simulation.catchEdgeRisk >= 60
-                    ? 'border-rose-500/50 bg-rose-950/40'
-                    : 'border-white/10 bg-slate-950/60'
-                }`}
-              >
-                <div className="text-[10px] text-slate-400">卡刃风险指数</div>
-                <div
-                  className={`mt-0.5 font-semibold ${
-                    simulation.catchEdgeRisk >= 60 ? 'text-rose-300' : 'text-emerald-300'
-                  }`}
-                >
-                  {simulation.catchEdgeRisk}%
-                </div>
-              </div>
-              <div className="rounded-lg border border-white/10 bg-slate-950/60 p-2.5">
-                <div className="text-[10px] text-slate-400">板刃抓地 / 平衡分</div>
-                <div className="mt-0.5 font-semibold text-white">
-                  {simulation.edgeGripScore} / {simulation.balanceScore}
-                </div>
-              </div>
-              <div className="rounded-lg border border-white/10 bg-slate-950/60 p-2.5">
-                <div className="text-[10px] text-slate-400">预计滑行轨迹</div>
-                <div className="mt-0.5 font-semibold text-white">
-                  {simulation.turnRadiusM ? `R = ${simulation.turnRadiusM} m` : '直滑下坡'}
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
       )}
 
       {/* TAB 2: Grouped Precision Sliders */}
       {labTab === 'sliders' && (
-        <div className="space-y-3">
+        <div
+          id="lab-panel-sliders"
+          role="tabpanel"
+          aria-labelledby="lab-tab-sliders"
+          className="space-y-3"
+        >
           {SLIDER_GROUPS.map((group) => (
             <div
               key={group.id}
@@ -415,15 +454,19 @@ export function BiomechLabPanel({
               {group.items.map((cfg) => {
                 const val = activeParams[cfg.key];
                 const formatted = `${val > 0 && cfg.min < 0 ? `+${val}` : val}${cfg.unit}`;
+                const inputId = `slider-${cfg.key}`;
                 return (
-                  <label key={cfg.key} className="block space-y-1">
+                  <div key={cfg.key} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-200">{cfg.label}</span>
+                      <label htmlFor={inputId} className="font-medium text-slate-200">
+                        {cfg.label}
+                      </label>
                       <span className="font-mono text-xs font-semibold tabular-nums text-sky-300">
                         {formatted}
                       </span>
                     </div>
                     <input
+                      id={inputId}
                       type="range"
                       min={cfg.min}
                       max={cfg.max}
@@ -436,11 +479,11 @@ export function BiomechLabPanel({
                       }}
                       className="alpine-slider"
                     />
-                    <div className="flex justify-between text-[10px] text-slate-400">
+                    <div className="flex justify-between text-[10px] text-slate-300">
                       <span>{cfg.leftPolarity}</span>
                       <span>{cfg.rightPolarity}</span>
                     </div>
-                  </label>
+                  </div>
                 );
               })}
             </div>
@@ -450,14 +493,19 @@ export function BiomechLabPanel({
 
       {/* TAB 3: 2D 4-Quadrant Board Pressure Heatmap + COM Eccentricity Radar Gauge */}
       {labTab === 'heatmap' && (
-        <div className="space-y-3.5">
+        <div
+          id="lab-panel-heatmap"
+          role="tabpanel"
+          aria-labelledby="lab-tab-heatmap"
+          className="space-y-3.5"
+        >
           {/* 4-Quadrant Heatmap */}
           <div className="rounded-xl border border-white/10 bg-slate-900/75 p-3.5">
             <div className="mb-2 flex items-center justify-between text-xs">
               <span className="font-semibold text-white">
                 4 象限板面压力热图（俯视）
               </span>
-              <span className="tabular-nums text-[11px] text-slate-400">总和 100%</span>
+              <span className="tabular-nums text-[11px] text-slate-300">总和 100%</span>
             </div>
 
             <div className="mb-1.5 flex justify-between text-[10px] text-emerald-300">
@@ -468,9 +516,14 @@ export function BiomechLabPanel({
 
             <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-slate-950/90 p-2">
               <div
-                className="rounded-lg border border-indigo-400/30 p-2.5 text-center"
+                className="relative rounded-lg border border-indigo-400/30 p-2.5 text-center"
                 style={{ backgroundColor: quadrantBg(quadrantPressure.rearToe, '16, 185, 129') }}
               >
+                {maxQuadKey === 'rearToe' && (
+                  <span className="absolute right-1.5 top-1 rounded bg-emerald-400/25 px-1 py-0.5 text-[9px] font-semibold text-emerald-200">
+                    主承压
+                  </span>
+                )}
                 <div className="text-[10px] text-slate-200">后脚 · 前刃</div>
                 <div className="text-base font-bold tabular-nums text-white">
                   {quadrantPressure.rearToe}%
@@ -478,9 +531,14 @@ export function BiomechLabPanel({
               </div>
 
               <div
-                className="rounded-lg border border-sky-400/40 p-2.5 text-center"
+                className="relative rounded-lg border border-sky-400/40 p-2.5 text-center"
                 style={{ backgroundColor: quadrantBg(quadrantPressure.frontToe, '16, 185, 129') }}
               >
+                {maxQuadKey === 'frontToe' && (
+                  <span className="absolute right-1.5 top-1 rounded bg-emerald-400/25 px-1 py-0.5 text-[9px] font-semibold text-emerald-200">
+                    主承压
+                  </span>
+                )}
                 <div className="text-[10px] text-slate-200">前脚(右) · 前刃</div>
                 <div className="text-base font-bold tabular-nums text-white">
                   {quadrantPressure.frontToe}%
@@ -488,9 +546,14 @@ export function BiomechLabPanel({
               </div>
 
               <div
-                className="rounded-lg border border-indigo-400/30 p-2.5 text-center"
+                className="relative rounded-lg border border-indigo-400/30 p-2.5 text-center"
                 style={{ backgroundColor: quadrantBg(quadrantPressure.rearHeel, '249, 115, 22') }}
               >
+                {maxQuadKey === 'rearHeel' && (
+                  <span className="absolute right-1.5 top-1 rounded bg-orange-400/25 px-1 py-0.5 text-[9px] font-semibold text-orange-200">
+                    主承压
+                  </span>
+                )}
                 <div className="text-[10px] text-slate-200">后脚 · 后刃</div>
                 <div className="text-base font-bold tabular-nums text-white">
                   {quadrantPressure.rearHeel}%
@@ -498,9 +561,14 @@ export function BiomechLabPanel({
               </div>
 
               <div
-                className="rounded-lg border border-sky-400/40 p-2.5 text-center"
+                className="relative rounded-lg border border-sky-400/40 p-2.5 text-center"
                 style={{ backgroundColor: quadrantBg(quadrantPressure.frontHeel, '249, 115, 22') }}
               >
+                {maxQuadKey === 'frontHeel' && (
+                  <span className="absolute right-1.5 top-1 rounded bg-orange-400/25 px-1 py-0.5 text-[9px] font-semibold text-orange-200">
+                    主承压
+                  </span>
+                )}
                 <div className="text-[10px] text-slate-200">前脚(右) · 后刃</div>
                 <div className="text-base font-bold tabular-nums text-white">
                   {quadrantPressure.frontHeel}%

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { memo, useEffect, useMemo } from 'react';
 import { Environment, Lightformer, Sky } from '@react-three/drei';
 import * as THREE from 'three';
 
@@ -129,7 +129,7 @@ function createAlpineHeightfieldGeometry(): THREE.PlaneGeometry {
     // Keep the immediate downhill corridor lower so it reads as an authentic ski run descending into a valley
     const valleyCarve = x > 14 && absZ < 24 ? (1 - smoothstep(10, 24, absZ)) * smoothstep(14, 58, x) * 8 : 0;
 
-    const y = Math.max(-1.8, (bankHeight + mountainHeight) * corridorMask - valleyCarve);
+    const y = Math.max(-1.8, (bankHeight + mountainHeight - valleyCarve) * corridorMask);
     pos.setY(i, y);
   }
 
@@ -139,13 +139,15 @@ function createAlpineHeightfieldGeometry(): THREE.PlaneGeometry {
   const normals = geom.attributes.normal as THREE.BufferAttribute;
   const colors = new Float32Array(vertexCount * 3);
 
-  const sunlitSnow = new THREE.Color('#f7fbff');
-  const pisteSnow = new THREE.Color('#f3f8fe');
-  const glacialHollow = new THREE.Color('#c8dff5');
-  const midSnowShadow = new THREE.Color('#9ab3cc');
+  const sunlitSnow = new THREE.Color('#eef5fd');
+  const pisteSnow = new THREE.Color('#e6effa');
+  const glacialHollow = new THREE.Color('#c2dcf4');
+  const midSnowShadow = new THREE.Color('#95b0cb');
   const graniteRock = new THREE.Color('#3b495c');
   const darkGranite = new THREE.Color('#273242');
   const tmpColor = new THREE.Color();
+  const terrainColor = new THREE.Color();
+  const rockTone = new THREE.Color();
 
   for (let i = 0; i < vertexCount; i++) {
     const x = pos.getX(i);
@@ -153,27 +155,26 @@ function createAlpineHeightfieldGeometry(): THREE.PlaneGeometry {
     const z = pos.getZ(i);
     const ny = normals.getY(i);
     const mask = corridorFactors[i];
+    const pisteBlend = smoothstep(0.0, 0.22, mask);
 
-    if (mask < 0.05) {
-      // Crisp groomed piste corridor
-      tmpColor.copy(pisteSnow);
-    } else {
-      // Base snow color modulated by elevation (brighter sunlit peaks, cooler glacial hollows)
-      const elevSnowT = smoothstep(-1, 18, y);
-      tmpColor.copy(glacialHollow).lerp(sunlitSnow, elevSnowT);
+    // Base snow color modulated by elevation (brighter sunlit peaks, cooler glacial hollows)
+    const elevSnowT = smoothstep(-1, 18, y);
+    terrainColor.copy(glacialHollow).lerp(sunlitSnow, elevSnowT);
 
-      // Steep alpine rock exposure where slope is steep (ny < 0.78)
-      const rockBlend = smoothstep(0.8, 0.56, ny) * smoothstep(2.0, 9.5, y);
-      if (rockBlend > 0.01) {
-        const rockGrain = fbm(x * 0.14 + 7.2, z * 0.14 - 3.4, 3);
-        const rockTone = darkGranite.clone().lerp(graniteRock, rockGrain);
-        tmpColor.lerp(rockTone, rockBlend * 0.92);
-      } else {
-        // Subtle cool alpine shadow tint on moderate slopes
-        const midShade = smoothstep(0.93, 0.74, ny) * 0.35;
-        tmpColor.lerp(midSnowShadow, midShade);
-      }
+    // Subtle cool alpine shadow tint on moderate slopes (applied unconditionally before rock lerp)
+    const midShade = smoothstep(0.93, 0.74, ny) * 0.35;
+    terrainColor.lerp(midSnowShadow, midShade);
+
+    // Steep alpine rock exposure where slope is steep (ny < 0.78)
+    const rockBlend = smoothstep(0.8, 0.56, ny) * smoothstep(2.0, 9.5, y);
+    if (rockBlend > 0.01) {
+      const rockGrain = fbm(x * 0.14 + 7.2, z * 0.14 - 3.4, 3);
+      rockTone.copy(darkGranite).lerp(graniteRock, rockGrain);
+      terrainColor.lerp(rockTone, rockBlend * 0.92);
     }
+
+    // Smoothly blend groomed piste snow into surrounding terrain with zero hard seam
+    tmpColor.copy(pisteSnow).lerp(terrainColor, pisteBlend);
 
     colors[i * 3] = tmpColor.r;
     colors[i * 3 + 1] = tmpColor.g;
@@ -210,7 +211,7 @@ function createSnowTextures(): SnowTextures | null {
 
   if (!cCtx || !bCtx || !rCtx) return null;
 
-  cCtx.fillStyle = '#f8fbff';
+  cCtx.fillStyle = '#e6effa';
   cCtx.fillRect(0, 0, size, size);
 
   bCtx.fillStyle = '#808080';
@@ -226,11 +227,11 @@ function createSnowTextures(): SnowTextures | null {
     const y = i * ribPitch;
 
     const cGrad = cCtx.createLinearGradient(0, y, 0, y + ribPitch);
-    cGrad.addColorStop(0.0, '#eef4fb');
-    cGrad.addColorStop(0.4, '#fafdff');
-    cGrad.addColorStop(0.55, '#ffffff');
-    cGrad.addColorStop(0.85, '#f2f7fc');
-    cGrad.addColorStop(1.0, '#eef4fb');
+    cGrad.addColorStop(0.0, '#dce8f5');
+    cGrad.addColorStop(0.4, '#eef5fd');
+    cGrad.addColorStop(0.55, '#f6faff');
+    cGrad.addColorStop(0.85, '#e6effa');
+    cGrad.addColorStop(1.0, '#dce8f5');
     cCtx.fillStyle = cGrad;
     cCtx.fillRect(0, y, size, ribPitch);
 
@@ -322,7 +323,7 @@ function SlalomBoundaryPole({ x, z, isOrange }: { x: number; z: number; isOrange
  * Daytime alpine sky, procedural offline IBL (<Environment> + <Lightformer>),
  * crisp directional sunlight, and aerial perspective fog (world space).
  */
-export function AlpineSkyAndMountains() {
+export const AlpineSkyAndMountains = memo(function AlpineSkyAndMountains() {
   return (
     <>
       <color attach="background" args={['#c7e2fa']} />
@@ -339,9 +340,14 @@ export function AlpineSkyAndMountains() {
 
       {/* 100% Offline Procedural IBL for realistic reflections on clearcoat deck, steel edges, helmet & goggles */}
       <Environment resolution={256} frames={1}>
+        {/* Enclosing sky-dome sphere to eliminate black reflection voids */}
+        <mesh scale={100}>
+          <sphereGeometry args={[1, 24, 16]} />
+          <meshBasicMaterial color="#93c5fd" side={THREE.BackSide} toneMapped={false} />
+        </mesh>
         {/* Cool alpine zenith sky dome */}
         <Lightformer
-          form="ring"
+          form="circle"
           intensity={1.35}
           color="#bae6fd"
           position={[0, 18, 0]}
@@ -357,12 +363,21 @@ export function AlpineSkyAndMountains() {
           scale={8}
           target={[0, 0, 0]}
         />
-        {/* Soft horizon sky fill */}
+        {/* Soft horizon sky fill (-X/+Z) */}
         <Lightformer
           form="rect"
           intensity={1.15}
           color="#e0f2fe"
           position={[-16, 6, 14]}
+          scale={[24, 10, 1]}
+          target={[0, 0, 0]}
+        />
+        {/* Second horizon sky fill (+X/-Z) */}
+        <Lightformer
+          form="rect"
+          intensity={1.1}
+          color="#e0f2fe"
+          position={[16, 6, -14]}
           scale={[24, 10, 1]}
           target={[0, 0, 0]}
         />
@@ -401,7 +416,7 @@ export function AlpineSkyAndMountains() {
       <directionalLight position={[-12, 7, 12]} intensity={0.38} color="#fef3c7" />
     </>
   );
-}
+});
 
 /**
  * Continuous ridged FBM heightfield alpine terrain with groomed corduroy snow corridor
@@ -413,6 +428,11 @@ export function AlpineSlopeTerrain() {
   const textures = useMemo(() => createSnowTextures(), []);
 
   useEffect(() => {
+    if (textures) {
+      textures.map.needsUpdate = true;
+      textures.bumpMap.needsUpdate = true;
+      textures.roughnessMap.needsUpdate = true;
+    }
     return () => {
       heightfieldGeometry.dispose();
       if (textures) {
@@ -439,6 +459,7 @@ export function AlpineSlopeTerrain() {
           roughnessMap={textures?.roughnessMap ?? null}
           roughness={0.76}
           metalness={0.04}
+          envMapIntensity={0.45}
         />
       </mesh>
 
