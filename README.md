@@ -4,14 +4,20 @@
 
 ## 快速启动
 
+环境要求：**Node.js 22+**（见 `.node-version`）与 **pnpm 10+**（见 `package.json` 中的 `packageManager` 与 `engines`）。
+
 ```bash
 pnpm install
 pnpm dev
 ```
 
-运行测试与构建：
+运行代码检查、测试与构建：
 
 ```bash
+pnpm lint
+pnpm format:check
+pnpm check:domain
+pnpm typecheck
 pnpm test
 pnpm build
 ```

@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DEFAULT_GOOFY_NEUTRAL_PARAMS,
-  evaluateBiomechanics,
-} from './biomechanicsEngine';
+import { DEFAULT_GOOFY_NEUTRAL_PARAMS, evaluateBiomechanics } from './biomechanicsEngine';
 import { CASI_GOOFY_SKILL_TREE, isSkillUnlocked } from './casiGoofyCurriculum';
 import { diagnoseFaults } from './faultCatalog';
 import { evaluateSkillTransfer } from './transferEvaluation';
